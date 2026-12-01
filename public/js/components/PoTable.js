@@ -209,6 +209,11 @@ export default {
                     <div class="text-[10px] text-indigo-500">{{ formatDateTime(po.inspection_internal_at) }}</div>
                   </div>
 
+                  <div v-if="po.shipped_at" class="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium bg-emerald-50/80 dark:bg-emerald-950/40 p-2 rounded-lg border border-emerald-200 dark:border-emerald-800/60">
+                    <div>Done Shipment: <b>{{ po.shipped_by || 'Helper' }}</b></div>
+                    <div class="text-[10px] text-emerald-600 dark:text-emerald-400">{{ formatDateTime(po.shipped_at) }}</div>
+                  </div>
+
                   <select
                     @change="$emit('status-change', po, $event.target.value)"
                     class="block w-full text-[11px] font-mono border border-ink-200 dark:border-ink-600 rounded-lg p-1 bg-white dark:bg-ink-700 text-ink-800 dark:text-white font-semibold focus:ring-1 focus:ring-hazard-500 no-print"

@@ -123,11 +123,40 @@ const db = pool.promise();
   try {
     await db.query("SELECT 1");
     console.log("✅ Berhasil terhubung ke Database MySQL Gudang (Pool)!");
+    await ensureSchemaColumns();
     await seedDefaultAccounts();
   } catch (err) {
     console.error("❌ Gagal konek database MySQL:", err.message);
   }
 })();
+
+// ── Pastikan kolom tambahan tersedia (idempotent untuk DB lama) ────
+async function ensureSchemaColumns() {
+  try {
+    const dbName = process.env.DB_NAME || "garment_warehouse";
+    const [cols] = await db.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'purchase_orders'
+         AND COLUMN_NAME IN ('shipped_at', 'shipped_by')`,
+      [dbName],
+    );
+    const existing = new Set(cols.map((c) => c.COLUMN_NAME));
+    if (!existing.has("shipped_at")) {
+      await db.query(
+        `ALTER TABLE purchase_orders ADD COLUMN shipped_at datetime DEFAULT NULL AFTER qty_out`,
+      );
+    }
+    if (!existing.has("shipped_by")) {
+      await db.query(
+        `ALTER TABLE purchase_orders ADD COLUMN shipped_by varchar(100) DEFAULT NULL AFTER shipped_at`,
+      );
+    }
+  } catch (err) {
+    if (err.code !== "ER_NO_SUCH_TABLE") {
+      console.error("Gagal memastikan kolom purchase_orders:", err.message);
+    }
+  }
+}
 
 // ── Seed Default Accounts ───────────────────────────────────────────
 async function seedDefaultAccounts() {
@@ -366,10 +395,16 @@ app.get("/api/stats", authenticateToken, async (req, res) => {
     const queryPO = `SELECT COUNT(*) as total_po,
                      SUM(CASE WHEN status = 'Ready to Ship' THEN 1 ELSE 0 END) as ready_to_ship,
                      SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END) as pending_count,
-                     SUM(CASE WHEN status IN ('Inspection Internal', 'Inspection External')
-                               OR DATEDIFF(COALESCE(revised_ex_fty_date, ex_fty_date), CURDATE()) <= 2
+                     SUM(CASE WHEN status NOT IN ('Shipped / Exported', 'Archived')
+                               AND (
+                                 status IN ('Inspection Internal', 'Inspection External')
+                                 OR DATEDIFF(COALESCE(revised_ex_fty_date, ex_fty_date), CURDATE()) <= 2
+                               )
                          THEN 1 ELSE 0 END) as critical_count,
-                     SUM(CASE WHEN revised_ex_fty_date IS NOT NULL THEN 1 ELSE 0 END) as revised_shipment_count
+                     SUM(CASE WHEN revised_ex_fty_date IS NOT NULL THEN 1 ELSE 0 END) as revised_shipment_count,
+                     SUM(COALESCE(qty_in, 0)) as total_in_cartons,
+                     SUM(COALESCE(qty_out, 0)) as total_out_cartons,
+                     SUM(CASE WHEN status = 'Shipped / Exported' AND DATE(shipped_at) = CURDATE() THEN 1 ELSE 0 END) as shipped_today_count
                      FROM purchase_orders`;
     const queryColors = `SELECT SUM(total_qty) as total_target_cartons, SUM(carton_qty) as total_actual_cartons FROM po_colors`;
 
@@ -382,6 +417,9 @@ app.get("/api/stats", authenticateToken, async (req, res) => {
       pending_count: poStats[0].pending_count || 0,
       critical_count: poStats[0].critical_count || 0,
       revised_shipment_count: poStats[0].revised_shipment_count || 0,
+      total_in_cartons: Number(poStats[0].total_in_cartons) || 0,
+      total_out_cartons: Number(poStats[0].total_out_cartons) || 0,
+      shipped_today_count: Number(poStats[0].shipped_today_count) || 0,
       total_target_cartons: colorStats[0].total_target_cartons || 0,
       total_actual_cartons: colorStats[0].total_actual_cartons || 0,
     });
@@ -630,19 +668,22 @@ app.put(
 
       await conn.beginTransaction();
 
+      const nextStatus = clean(status) || "Pending";
       await conn.query(
         `UPDATE purchase_orders SET
         buyer = ?, po_number = ?, style_code = ?, ex_fty_date = ?, status = ?, buyer_logo = ?,
         inspection_internal_by = ?, inspection_internal_at = ?,
         inspection_external_by = ?, inspection_external_at = ?,
-        revised_ex_fty_date = ?, shipment_note = ?
+        revised_ex_fty_date = ?, shipment_note = ?,
+        shipped_at = CASE WHEN ? = 'Shipped / Exported' THEN COALESCE(shipped_at, NOW()) WHEN ? = 'Archived' THEN shipped_at ELSE NULL END,
+        shipped_by = CASE WHEN ? = 'Shipped / Exported' THEN COALESCE(shipped_by, ?) WHEN ? = 'Archived' THEN shipped_by ELSE NULL END
         WHERE id = ?`,
         [
           clean(buyer),
           clean(po_number),
           clean(style_code),
           clean(ex_fty_date),
-          clean(status) || "Pending",
+          nextStatus,
           clean(buyer_logo),
           clean(inspection_internal_by),
           formatDt(inspection_internal_at),
@@ -650,6 +691,11 @@ app.put(
           formatDt(inspection_external_at),
           clean(revised_ex_fty_date),
           clean(shipment_note),
+          nextStatus,
+          nextStatus,
+          nextStatus,
+          req.user.full_name || req.user.username,
+          nextStatus,
           poId,
         ],
       );
@@ -701,23 +747,58 @@ app.put("/api/po/:id/status", authenticateToken, async (req, res) => {
       shipment_note,
     } = req.body;
 
+    const nextStatus = clean(status);
+    if (!nextStatus) {
+      return res.status(400).json({ error: "Status wajib diisi." });
+    }
+
+    const userRole = String(req.user?.role || "").toLowerCase();
+    const [existingRows] = await db.query(
+      "SELECT status, po_number FROM purchase_orders WHERE id = ?",
+      [req.params.id],
+    );
+    if (existingRows.length === 0) {
+      return res.status(404).json({ error: "PO tidak ditemukan." });
+    }
+    const currentPo = existingRows[0];
+
+    // Helper hanya boleh mengkonfirmasi Done Shipment ketika status PO sudah 'Ready to Ship'
+    if (userRole !== "admin") {
+      if (
+        nextStatus !== "Shipped / Exported" ||
+        currentPo.status !== "Ready to Ship"
+      ) {
+        return res.status(403).json({
+          error:
+            "Helper hanya dapat konfirmasi Done Shipment pada PO berstatus Ready to Ship.",
+        });
+      }
+    }
+
     let query = `UPDATE purchase_orders SET status = ?`;
-    let params = [clean(status)];
+    let params = [nextStatus];
 
     const nowDtStr = new Date().toISOString().slice(0, 19).replace("T", " ");
     const dtFormatted = inspection_datetime
       ? inspection_datetime.replace("T", " ").slice(0, 19)
       : nowDtStr;
 
-    if (status === "Inspection Internal") {
+    if (nextStatus === "Inspection Internal") {
       query += `, inspection_internal_by = ?, inspection_internal_at = ?`;
       params.push(
         clean(inspector_name) || "Tim Inspection Internal",
         dtFormatted,
       );
-    } else if (status === "Inspection External") {
+    } else if (nextStatus === "Inspection External") {
       query += `, inspection_external_by = ?, inspection_external_at = ?`;
       params.push(clean(inspector_name) || "Tim Auditor External", dtFormatted);
+    }
+
+    if (nextStatus === "Shipped / Exported") {
+      query += `, shipped_at = COALESCE(shipped_at, NOW()), shipped_by = COALESCE(shipped_by, ?)`;
+      params.push(req.user.full_name || req.user.username);
+    } else if (nextStatus !== "Archived") {
+      query += `, shipped_at = NULL, shipped_by = NULL`;
     }
 
     if (revised_ex_fty_date) {
@@ -733,13 +814,23 @@ app.put("/api/po/:id/status", authenticateToken, async (req, res) => {
 
     await db.query(query, params);
 
+    const logAction =
+      nextStatus === "Shipped / Exported" && currentPo.status === "Ready to Ship"
+        ? "DONE_SHIPMENT"
+        : "UPDATE_STATUS";
+
     await recordLog(
       req.user.username,
-      "UPDATE_STATUS",
-      `Update status PO ID #${req.params.id} -> ${status}`,
+      logAction,
+      nextStatus === "Shipped / Exported"
+        ? `Konfirmasi Done Shipment PO #${currentPo.po_number} (ID #${req.params.id}) -> Shipped`
+        : `Update status PO ID #${req.params.id} -> ${nextStatus}`,
     );
     res.json({
-      message: "Status Milestone & Detail Inspeksi Berhasil Diupdate!",
+      message:
+        nextStatus === "Shipped / Exported"
+          ? "Done Shipment berhasil dikonfirmasi! PO masuk ke data Shipped."
+          : "Status Milestone & Detail Inspeksi Berhasil Diupdate!",
     });
   } catch (err) {
     sendServerError(res, err, "PUT /api/po/:id/status");
@@ -959,27 +1050,30 @@ app.post("/api/cartons/in", authenticateToken, async (req, res) => {
   }
 });
 
-// 2. Catat Karton Keluar (Update PO Global + Update po_colors Spesifik)
+// 2. Catat Karton Keluar (Gudang PA4 -> Finishing PA3, bukan shipment)
 app.post("/api/cartons/out", authenticateToken, async (req, res) => {
   const { po_id, color_id, quantity, reason, notes } = req.body;
   const recorded_by = req.user.id;
+  const qty = parseInt(quantity, 10);
 
-  if (!po_id || !quantity) {
-    return res.status(400).json({ error: "po_id dan quantity wajib diisi" });
+  if (!po_id || !qty || qty <= 0) {
+    return res
+      .status(400)
+      .json({ error: "po_id dan quantity (> 0) wajib diisi" });
   }
 
   try {
     // 1. Update total qty_out di tabel purchase_orders
     await db.query(
       "UPDATE purchase_orders SET qty_out = qty_out + ? WHERE id = ?",
-      [quantity, po_id],
+      [qty, po_id],
     );
 
     // 2. Kurangi carton_qty di tabel po_colors secara spesifik jika color_id dikirim
     if (color_id) {
       await db.query(
         "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty - ?) WHERE id = ?",
-        [quantity, color_id],
+        [qty, color_id],
       );
     }
 
@@ -989,8 +1083,8 @@ app.post("/api/cartons/out", authenticateToken, async (req, res) => {
       [
         po_id,
         "OUT",
-        quantity,
-        reason || "Karton Keluar",
+        qty,
+        reason || "Kirim ke Finishing (PA3)",
         notes || "",
         recorded_by || null,
       ],
@@ -999,7 +1093,7 @@ app.post("/api/cartons/out", authenticateToken, async (req, res) => {
     await recordLog(
       req.user.username,
       "CARTON_OUT",
-      `Mencatat ${quantity} karton keluar untuk PO ID #${po_id}${color_id ? ` (Color ID #${color_id})` : ""}`,
+      `Mencatat ${qty} karton keluar ke Finishing PA3 untuk PO ID #${po_id}${color_id ? ` (Color ID #${color_id})` : ""}`,
     );
 
     res.json({ success: true, message: "Karton keluar berhasil dicatat" });

@@ -1079,10 +1079,12 @@ button.metric-card:hover {
 }
 .metric-card__icon--blue { background: #eaf1ff; color: #2563eb; }
 .metric-card__icon--indigo { background: #eef2ff; color: #4f46e5; }
+.metric-card__icon--amber { background: #fffbeb; color: #d97706; }
 .metric-card__icon--green { background: #ecfdf5; color: #059669; }
 .metric-card__icon--red { background: #fff1f2; color: #e11d48; }
 html.dark .metric-card__icon--blue { background: #172c55; color: #7eaeff; }
 html.dark .metric-card__icon--indigo { background: #272554; color: #a5b4fc; }
+html.dark .metric-card__icon--amber { background: #451a03; color: #fbbf24; }
 html.dark .metric-card__icon--green { background: #123a32; color: #6ee7b7; }
 html.dark .metric-card__icon--red { background: #4a1826; color: #fda4af; }
 .metric-card__content { min-inline-size: 0; }

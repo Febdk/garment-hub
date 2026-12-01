@@ -12,7 +12,7 @@ export default {
   setup(props, { emit }) {
     const selectedColorId = ref("");
     const quantity = ref("");
-    const reason = ref("Inspeksi");
+    const reason = ref("Kirim ke Finishing (PA3)");
     const notes = ref("");
     const isSubmitting = ref(false);
 
@@ -28,7 +28,7 @@ export default {
       (newVal) => {
         if (newVal) {
           quantity.value = "";
-          reason.value = "Inspeksi";
+          reason.value = "Kirim ke Finishing (PA3)";
           notes.value = "";
           if (props.po && props.po.colors && props.po.colors.length === 1) {
             selectedColorId.value = props.po.colors[0].id;
@@ -115,7 +115,10 @@ export default {
 
         <!-- Body -->
         <div class="p-5 space-y-4">
-          
+          <div class="bg-amber-950/40 border border-amber-700/50 text-amber-200 text-xs rounded-xl px-3 py-2">
+            Karton keluar hanya mencatat pengiriman dari <b>Gudang PA4 ke Finishing (PA3)</b>, bukan proses shipment.
+          </div>
+
           <!-- Dropdown Pilih Warna -->
           <div>
             <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Pilih Warna (Style) *</label>
@@ -155,15 +158,15 @@ export default {
           </div>
 
           <div>
-            <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Alasan</label>
+            <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Tujuan / Alasan</label>
             <select 
               v-model="reason" 
               class="w-full bg-gray-900 border border-gray-600 text-white text-sm rounded-xl focus:ring-red-500 focus:border-red-500 block p-3 min-h-[48px]"
             >
-              <option value="Inspeksi">Inspeksi (QIMA/Internal)</option>
+              <option value="Kirim ke Finishing (PA3)">Kirim ke Finishing (PA3)</option>
+              <option value="Inspeksi">Inspeksi (QIMA / Internal)</option>
               <option value="Bongkar">Bongkar / Cek Fisik</option>
-              <option value="Pengambilan">Pengambilan Sample</option>
-              <option value="Shipment">Shipment (Muat Kontainer)</option>
+              <option value="Pengambilan Sample">Pengambilan Sample</option>
               <option value="Lainnya">Lainnya</option>
             </select>
           </div>

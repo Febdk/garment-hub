@@ -127,7 +127,9 @@ CREATE TABLE `purchase_orders` (
   `shipment_note` text DEFAULT NULL,
   `buyer_logo` varchar(255) DEFAULT NULL,
   `qty_in` int(11) NOT NULL DEFAULT 0 COMMENT 'Akumulasi karton masuk - POST /api/cartons/in',
-  `qty_out` int(11) NOT NULL DEFAULT 0 COMMENT 'Akumulasi karton keluar - POST /api/cartons/out',
+  `qty_out` int(11) NOT NULL DEFAULT 0 COMMENT 'Akumulasi karton keluar ke finishing PA3 - POST /api/cartons/out',
+  `shipped_at` datetime DEFAULT NULL COMMENT 'Waktu konfirmasi Done Shipment; hari ini di Shipped, besok otomatis Archive',
+  `shipped_by` varchar(100) DEFAULT NULL COMMENT 'User yang mengonfirmasi Done Shipment',
   PRIMARY KEY (`id`),
   KEY `idx_po_number` (`po_number`),
   KEY `idx_buyer` (`buyer`),
@@ -275,10 +277,12 @@ COMMIT;
 -- bawah ini manual (blok ini sengaja dikomentari). Urutannya penting.
 -- ============================================================================
 --
--- -- 1. Kolom wajib untuk endpoint tracking karton (penyebab 500 di /api/cartons/*)
+-- -- 1. Kolom wajib untuk endpoint tracking karton & tanggal shipment
 -- ALTER TABLE `purchase_orders`
 --   ADD COLUMN `qty_in` int(11) NOT NULL DEFAULT 0 AFTER `buyer_logo`,
---   ADD COLUMN `qty_out` int(11) NOT NULL DEFAULT 0 AFTER `qty_in`;
+--   ADD COLUMN `qty_out` int(11) NOT NULL DEFAULT 0 AFTER `qty_in`,
+--   ADD COLUMN `shipped_at` datetime DEFAULT NULL AFTER `qty_out`,
+--   ADD COLUMN `shipped_by` varchar(100) DEFAULT NULL AFTER `shipped_at`;
 --
 -- -- 2. Status & kolom legacy
 -- ALTER TABLE `purchase_orders`

@@ -1,4 +1,17 @@
 
+export const getLocalDateStr = (dtInput = new Date()) => {
+  if (!dtInput) return null;
+  if (typeof dtInput === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dtInput.trim())) {
+    return dtInput.trim();
+  }
+  const d = dtInput instanceof Date ? dtInput : new Date(dtInput);
+  if (isNaN(d.getTime())) return null;
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+};
+
 export const formatDateTime = (dtStr) => {
   if (!dtStr) return "-";
   const d = new Date(dtStr);
@@ -12,8 +25,12 @@ export const formatDateTime = (dtStr) => {
   });
 };
 
-// Logika kritikal/urgent: status inspeksi aktif ATAU H-2/H-1/Hari H/overdue
+// Logika kritikal/urgent: status inspeksi aktif ATAU H-2/H-1/Hari H/overdue (kecuali sudah Shipped/Archived)
 export const isUrgentPO = (po) => {
+  if (po.status === "Shipped / Exported" || po.status === "Archived") {
+    return false;
+  }
+
   if (po.status === "Inspection Internal" || po.status === "Inspection External") {
     return true;
   }

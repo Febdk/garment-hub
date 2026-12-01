@@ -1,7 +1,7 @@
 const { createApp, ref, computed, onMounted } = Vue;
 
 import { DEFAULT_BUYERS } from "./constants.js";
-import { isUrgentPO } from "./utils.js";
+import { isUrgentPO, getLocalDateStr } from "./utils.js";
 import * as api from "./api.js";
 import { verifyToken } from "./api.js";
 
@@ -98,7 +98,9 @@ const app = createApp({
       total_po: 0,
       total_actual_cartons: 0,
       total_target_cartons: 0,
+      total_out_cartons: undefined,
       ready_to_ship: 0,
+      shipped_today_count: undefined,
       revised_shipment_count: 0,
     });
     const searchQuery = ref("");
@@ -426,12 +428,64 @@ const app = createApp({
       }
     };
 
+    const SHIPPED_DATES_KEY = "monfg_shipped_dates";
+    const loadLocalShippedDates = () => {
+      try {
+        return JSON.parse(localStorage.getItem(SHIPPED_DATES_KEY)) || {};
+      } catch (e) {
+        return {};
+      }
+    };
+    const saveLocalShippedDate = (poId, dateStr) => {
+      try {
+        const map = loadLocalShippedDates();
+        if (dateStr) map[poId] = dateStr;
+        else delete map[poId];
+        localStorage.setItem(SHIPPED_DATES_KEY, JSON.stringify(map));
+      } catch (e) {}
+    };
+
     const updateStatus = async (id, status) => {
       const res = await api.updatePOStatus(id, { status });
       if (res.ok) {
-        message.value = "Status PO berhasil diperbarui!";
+        if (status === "Shipped / Exported") {
+          saveLocalShippedDate(id, getLocalDateStr());
+        } else if (status !== "Archived") {
+          saveLocalShippedDate(id, null);
+        }
+        message.value =
+          status === "Shipped / Exported"
+            ? "PO berhasil ditandai Shipped hari ini!"
+            : "Status PO berhasil diperbarui!";
         fetchData();
         setTimeout(() => (message.value = ""), 3000);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert("Gagal memperbarui status: " + (err.error || "Terjadi kesalahan"));
+      }
+    };
+
+    const confirmDoneShipment = async (po) => {
+      if (!po || po.status !== "Ready to Ship") return;
+      if (
+        !confirm(
+          `Konfirmasi PO ${po.po_number} sudah Done Shipment hari ini?\nStatus akan otomatis masuk ke data Shipped (dan pindah ke Archive besok).`,
+        )
+      ) {
+        return;
+      }
+      const res = await api.updatePOStatus(po.id, {
+        status: "Shipped / Exported",
+      });
+      if (res.ok) {
+        saveLocalShippedDate(po.id, getLocalDateStr());
+        message.value = `PO ${po.po_number} dikonfirmasi Done Shipment dan masuk ke data Shipped!`;
+        showPoDrawer.value = false;
+        fetchData();
+        setTimeout(() => (message.value = ""), 4000);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert("Gagal konfirmasi shipment: " + (err.error || "Terjadi kesalahan"));
       }
     };
 
@@ -1254,7 +1308,7 @@ const app = createApp({
     };
 
     // --- LOGIKA PENGELOMPOKAN SUB-TAB ADMIN V6 ---
-    const todayStr = computed(() => new Date().toISOString().split("T")[0]);
+    const todayStr = computed(() => getLocalDateStr());
 
     // Helper untuk mengecek apakah PO sudah Shipped
     const isShippedPO = (po) => {
@@ -1267,6 +1321,15 @@ const app = createApp({
     const getEffectiveShipmentDate = (po) => {
       const d = po.revised_ex_fty_date || po.ex_fty_date;
       return d ? d.split("T")[0] : null;
+    };
+
+    // Tanggal PO dikonfirmasi Done Shipment (prioritas: shipped_at dari DB -> updated_at -> fallback local -> tanggal shipment)
+    const getShippedDateStr = (po) => {
+      if (po.shipped_at) return getLocalDateStr(po.shipped_at);
+      if (po.updated_at) return getLocalDateStr(po.updated_at);
+      const localMap = loadLocalShippedDates();
+      if (localMap[po.id]) return localMap[po.id];
+      return getEffectiveShipmentDate(po);
     };
 
     // 1. ACTIVE
@@ -1289,40 +1352,39 @@ const app = createApp({
       });
     });
 
-    // 3. SHIPPED
+    // 3. SHIPPED (Hanya PO yang ditandai shipment HARI INI)
     const shippedPOsList = computed(() => {
-      const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-      const now = new Date().getTime();
-
       return items.value.filter((po) => {
         if (!isShippedPO(po)) return false;
-        if (!po.updated_at) return true;
-        const updatedAt = new Date(po.updated_at).getTime();
-        return now - updatedAt <= SEVEN_DAYS_MS;
+        const shippedDate = getShippedDateStr(po);
+        if (!shippedDate) return true;
+        return shippedDate === todayStr.value;
       });
     });
 
-    // 4. ARCHIVE
+    // 4. ARCHIVE (PO yang ditandai shipment kemarin/sebelumnya otomatis masuk Archive besok)
     const archivedPOsList = computed(() => {
-      const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-      const now = new Date().getTime();
-
       return items.value.filter((po) => {
         if (po.status === "Archived") return true;
         if (isShippedPO(po)) {
-          if (!po.updated_at) return false;
-          const updatedAt = new Date(po.updated_at).getTime();
-          return now - updatedAt > SEVEN_DAYS_MS;
+          const shippedDate = getShippedDateStr(po);
+          return !!shippedDate && shippedDate < todayStr.value;
         }
         return false;
       });
     });
 
-    // Badge counts untuk index.html
+    // Badge counts untuk index.html & panel statistik
     const activePOsCount = computed(() => activePOsList.value.length);
     const overduePOsCount = computed(() => overduePOsList.value.length);
     const shippedPOsCount = computed(() => shippedPOsList.value.length);
     const archivedPOsCount = computed(() => archivedPOsList.value.length);
+    const totalOutCartons = computed(() =>
+      items.value.reduce((sum, po) => sum + (Number(po.qty_out) || 0), 0),
+    );
+    const shippedTodayCount = computed(
+      () => stats.value.shipped_today_count ?? shippedPOsCount.value,
+    );
 
     const criticalPOs = computed(() =>
       items.value.filter((po) => isUrgentPO(po)),
@@ -1445,6 +1507,8 @@ const app = createApp({
       overduePOsCount,
       shippedPOsCount,
       archivedPOsCount,
+      totalOutCartons,
+      shippedTodayCount,
       isLoading,
       items,
       buyers,
@@ -1474,6 +1538,7 @@ const app = createApp({
       handleStatusChange,
       submitInspection,
       updateStatus,
+      confirmDoneShipment,
       openUpdateLogoPrompt,
       deletePO,
       openPlacementModal,

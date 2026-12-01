@@ -163,6 +163,8 @@
           <stats-cards
             :stats="stats"
             :critical-count="criticalPOs.length"
+            :total-out-cartons="totalOutCartons"
+            :shipped-today-count="shippedTodayCount"
             @toggle-urgent="filterUrgentOnly = !filterUrgentOnly"
           ></stats-cards>
         </div>
@@ -277,7 +279,13 @@
               <div class="table-heading no-print">
                 <div>
                   <h2 class="section-title">Master purchase order</h2>
-                  <p class="section-copy">{{ filteredPOs.length }} record pada kategori ini.</p>
+                  <p class="section-copy">
+                    {{ adminSubTab === 'shipped'
+                      ? `${filteredPOs.length} PO selesai shipment hari ini (otomatis pindah ke Archive besok).`
+                      : adminSubTab === 'archive'
+                        ? `${filteredPOs.length} arsip PO yang selesai shipment sebelum hari ini.`
+                        : `${filteredPOs.length} record pada kategori ini.` }}
+                  </p>
                 </div>
                 <button
                   v-if="isAdmin"
@@ -358,6 +366,7 @@
         @open-carton-in="openCartonInModal"
         @open-carton-out="openCartonOutModal"
         @open-placement="openPlacementModal"
+        @confirm-shipment="confirmDoneShipment"
       ></po-detail-drawer>
 
       <carton-in-modal

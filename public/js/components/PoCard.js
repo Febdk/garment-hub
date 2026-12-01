@@ -73,7 +73,9 @@ export default {
       </div>
 
       <div class="po-card__footer">
-        <span>{{ isUrgentPO(po) ? 'Perlu perhatian' : 'Detail PO & tracking' }}</span>
+        <span :class="{ 'text-emerald-600 dark:text-emerald-400 font-bold': po.status === 'Ready to Ship' }">
+          {{ po.status === 'Ready to Ship' ? '✓ Siap Done Shipment' : (isUrgentPO(po) ? 'Perlu perhatian' : 'Detail PO & tracking') }}
+        </span>
         <span aria-hidden="true">→</span>
       </div>
     </article>

@@ -14,7 +14,7 @@ export default {
       default: false,
     },
   },
-  emits: ["close", "open-carton-in", "open-carton-out", "open-placement"],
+  emits: ["close", "open-carton-in", "open-carton-out", "open-placement", "confirm-shipment"],
   setup(props, { emit }) {
     const movements = ref([]);
     const isLoading = ref(false);
@@ -125,19 +125,44 @@ export default {
                     </template>
                 </span>
                 </p>
+              <p v-if="po.shipped_at" class="text-xs text-emerald-400 pt-1">
+                ✓ Shipped: <b>{{ formatDate(po.shipped_at) }}</b>
+                <span v-if="po.shipped_by" class="text-gray-400">({{ po.shipped_by }})</span>
+              </p>
             </div>
           </div>
 
-          <!-- 2. Global Karton (Tanpa Status "Di Rak") -->
+          <!-- Konfirmasi Done Shipment oleh Helper (Hanya muncul saat status Ready to Ship) -->
+          <div v-if="po.status === 'Ready to Ship'" class="bg-emerald-950/50 p-4 rounded-xl border border-emerald-500/40 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-xs font-bold text-emerald-300 uppercase tracking-wider">Siap Shipment</h3>
+              <span class="text-[10px] font-mono text-emerald-400 bg-emerald-900/60 px-2 py-0.5 rounded">Ready to Ship</span>
+            </div>
+            <p class="text-xs text-gray-300 leading-relaxed">
+              Admin telah menandai PO ini <b>Ready to Ship</b>. Konfirmasi jika muatan sudah selesai dikirim hari ini agar masuk ke data <b>Shipped</b>.
+            </p>
+            <button
+              type="button"
+              @click="$emit('confirm-shipment', po)"
+              class="w-full min-h-[46px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-2 shadow-lg shadow-emerald-900/30"
+            >
+              <span>✓ Konfirmasi Done Shipment</span>
+            </button>
+          </div>
+
+          <!-- 2. Global Karton (Gudang PA4 & Keluar ke Finishing PA3) -->
           <div class="bg-gray-800 p-4 rounded-xl border border-gray-700">
-            <h3 class="text-xs font-bold text-gray-400 mb-3 uppercase tracking-wider">Global Karton (Semua Warna)</h3>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Global Karton (Gudang PA4)</h3>
+              <span class="text-[10px] text-gray-400 font-mono">Keluar = ke PA3</span>
+            </div>
             <div class="grid grid-cols-2 gap-3 text-center">
               <div class="bg-gray-900/50 p-3 rounded-lg border border-gray-700/50">
-                <p class="text-[10px] text-gray-400 uppercase mb-1">Masuk</p>
+                <p class="text-[10px] text-gray-400 uppercase mb-1">Masuk (PA4)</p>
                 <p class="text-2xl font-bold text-green-400">{{ po.qty_in || 0 }}</p>
               </div>
               <div class="bg-gray-900/50 p-3 rounded-lg border border-gray-700/50">
-                <p class="text-[10px] text-gray-400 uppercase mb-1">Keluar</p>
+                <p class="text-[10px] text-gray-400 uppercase mb-1">Keluar (ke PA3)</p>
                 <p class="text-2xl font-bold text-red-400">{{ po.qty_out || 0 }}</p>
               </div>
             </div>
@@ -148,7 +173,7 @@ export default {
                 + Karton Masuk
               </button>
               <button @click="$emit('open-carton-out', po)" class="min-h-[44px] bg-red-600/20 hover:bg-red-600 border border-red-600/50 text-red-400 hover:text-white font-bold rounded-xl text-sm transition-all flex items-center justify-center">
-                - Karton Keluar
+                - Keluar ke PA3
               </button>
             </div>
           </div>
