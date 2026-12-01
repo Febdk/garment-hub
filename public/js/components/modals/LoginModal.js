@@ -23,7 +23,7 @@ export default {
             <img src="./asset/emoon-industrial.webp" alt="Emoon Industrial" class="w-full h-full object-contain" />
           </div>
           <h3 class="text-xl font-bold tracking-tight text-ink-900 dark:text-white">
-            Login GCWH Gudang
+            Login Mon-FG
           </h3>
           <p class="text-xs text-ink-500 dark:text-ink-400">
             Masukkan akun internal pabrik untuk melanjutkan.

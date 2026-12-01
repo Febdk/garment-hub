@@ -10,16 +10,16 @@ export default {
       <article class="metric-card">
         <div class="metric-card__icon metric-card__icon--blue" aria-hidden="true">PO</div>
         <div class="metric-card__content">
-          <p class="metric-card__label">Total purchase order</p>
+          <p class="metric-card__label">Total PO Terdaftar</p>
           <strong class="metric-card__value">{{ stats.total_po || 0 }}</strong>
-          <span class="metric-card__hint">Master PO tercatat</span>
+          <span class="metric-card__hint">Tercatat di Sistem</span>
         </div>
       </article>
 
       <article class="metric-card">
         <div class="metric-card__icon metric-card__icon--indigo" aria-hidden="true">CT</div>
         <div class="metric-card__content">
-          <p class="metric-card__label">Karton tercatat</p>
+          <p class="metric-card__label">Total Karton Masuk</p>
           <strong class="metric-card__value">{{ stats.total_actual_cartons || 0 }}</strong>
           <span class="metric-card__hint">dari {{ stats.total_target_cartons || 0 }} target</span>
         </div>
@@ -28,9 +28,9 @@ export default {
       <article class="metric-card">
         <div class="metric-card__icon metric-card__icon--green" aria-hidden="true">RT</div>
         <div class="metric-card__content">
-          <p class="metric-card__label">Ready to ship</p>
+          <p class="metric-card__label">PO Ready to Ship</p>
           <strong class="metric-card__value metric-card__value--green">{{ stats.ready_to_ship || 0 }}</strong>
-          <span class="metric-card__hint">PO siap dikirim</span>
+          <span class="metric-card__hint">Status siap kirim</span>
         </div>
       </article>
 

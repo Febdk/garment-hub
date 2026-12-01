@@ -43,8 +43,8 @@ export default {
             <img src="./asset/emoon-industrial.webp" alt="Emoon Industrial" class="w-full h-full object-contain rounded-[inherit]" />
           </div>
           <div class="brand-copy">
-            <div class="brand-name">GCWH Garment Hub</div>
-            <div class="brand-subtitle hidden sm:block">Warehouse operations console</div>
+            <div class="brand-name">Mon-FG</div>
+            <div class="brand-subtitle hidden sm:block">Manajemen Gudang PA3</div>
           </div>
         </div>
 

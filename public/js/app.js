@@ -583,13 +583,13 @@ const app = createApp({
 
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "Rekapitulasi PO");
-        XLSX.writeFile(wb, `GCWH_Rekap_PO_${activeTabName}_${exportDateStr}.xlsx`);
+        XLSX.writeFile(wb, `MonFG_Rekap_PO_${activeTabName}_${exportDateStr}.xlsx`);
         return;
       }
 
       // ── Fallback ke Format CSV (UTF-8 BOM) jika Library XLSX Belum Dimuat ──
       let csvContent = "\uFEFF";
-      csvContent += `"LAPORAN REKAPITULASI GUDANG - PT. GARMENT HUB INDONESIA (GCWH)"\r\n`;
+      csvContent += `"LAPORAN REKAPITULASI GUDANG - MON-FG (PT. UNGARAN SARI GARMENT)"\r\n`;
       csvContent += `"Kategori Sub-Tab: ${activeTabName.toUpperCase()}"\r\n`;
       csvContent += `"Tanggal Cetak: ${printDateStr}"\r\n\r\n`;
       csvContent += `"NO";"BUYER";"NO PO";"STYLE CODE";"EX-FTY SHIPMENT";"REVISI SHIPMENT";"KODE WARNA";"TARGET KARTON";"KARTON MASUK";"KARTON KELUAR";"FISIK RAK";"LOKASI RAK";"STATUS PO";"INSPEKSI INTERNAL";"INSPEKSI EKSTERNAL";"HELPER"\r\n`;
@@ -658,7 +658,7 @@ const app = createApp({
       link.href = URL.createObjectURL(blob);
       link.setAttribute(
         "download",
-        `GCWH_Rekap_PO_${activeTabName}_${exportDateStr}.csv`,
+        `MonFG_Rekap_PO_${activeTabName}_${exportDateStr}.csv`,
       );
       document.body.appendChild(link);
       link.click();
@@ -1196,7 +1196,7 @@ const app = createApp({
         <td style="text-align:right;font-weight:900;font-family:Consolas, monospace;color:#0f2744;font-size:10.5px">${totalKartonTarget.toLocaleString("id-ID")}</td>
         <td style="text-align:center;font-weight:900;font-family:Consolas, monospace;color:#047857;font-size:10.5px">${totalKartonMasuk.toLocaleString("id-ID")}</td>
         <td style="text-align:right;font-weight:900;font-family:Consolas, monospace;color:#0f2744;font-size:10.5px">${totalKartonFisik.toLocaleString("id-ID")}</td>
-        <td colspan="2" style="text-align:center;font-size:8.5px;color:#64748b">Verified by GCWH System</td>
+        <td colspan="2" style="text-align:center;font-size:8.5px;color:#64748b">Verified by Mon-FG System</td>
       </tr>
     </tfoot>
   </table>
@@ -1205,7 +1205,7 @@ const app = createApp({
   <div class="signature-section">
     <div class="sig-meta">
       <div class="note-title">Catatan Pengesahan Laporan:</div>
-      <p>1. Data pergerakan karton masuk dan keluar bersumber langsung dari catatan operasional real-time Gudang GCWH.</p>
+      <p>1. Data pergerakan karton masuk dan keluar bersumber langsung dari catatan operasional real-time Gudang Mon-FG.</p>
       <p>2. Laporan ini merupakan dokumen resmi pendukung audit kepatuhan buyer, inspeksi QC dan serah terima logistik.</p>
       <p>3. Dilarang melakukan perubahan data secara manual tanpa otorisasi Supervisor Gudang &amp; Factory Manager.</p>
       <p>4. Validasi Dokumen: <strong style="font-family:Consolas, monospace;color:#0f2744">${noFormulir}</strong></p>

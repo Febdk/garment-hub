@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <title>GCWH — Garment Carton &amp; Warehouse Hub</title>
+    <title>Mon-FG | Warehouse Management</title>
     <link rel="icon" type="image/webp" href="./asset/emoon-industrial.webp" />
 
     <!-- Tailwind CSS -->
@@ -65,13 +65,6 @@
       };
     </script>
 
-    <!-- Vue 3 -->
-    <!-- FIX (hardening): sebelumnya "vue@3" floating ke versi terbaru tanpa
-         kontrol — tiap kali CDN cache refresh, bisa dapet versi Vue beda
-         tanpa testing. Sekarang di-pin ke versi spesifik. Idealnya juga
-         ditambah integrity (SRI) hash sebelum deploy:
-         `openssl dgst -sha384 -binary vue.global.prod.js | openssl base64 -A`
-         lalu tambahkan atribut integrity="sha384-..." di tag script ini. -->
     <script src="https://unpkg.com/vue@3.4.21/dist/vue.global.prod.js"></script>
 
     <!-- SheetJS (dipakai BulkUploadModal buat parsing & generate file Excel) -->
@@ -229,7 +222,7 @@
             <div v-if="activeTab === 'helper'" class="space-y-4 no-print">
               <div class="section-heading">
                 <div>
-                  <h2 class="section-title">Penempatan rak &amp; fisik karton</h2>
+                  <h2 class="section-title">Tracking Posisi Karton &amp; Jumlah Fisik Karton</h2>
                   <p class="section-copy">Pilih kartu PO untuk mencatat rak, karton masuk, atau melihat detail.</p>
                 </div>
                 <span class="section-count">{{ filteredPOs.length }} PO</span>
@@ -403,13 +396,13 @@
       ></bulk-upload-modal>
     </div>
 
-    <!-- Preloader Elegan (Tampil halus saat reload sebelum Vue selesai mount) -->
+    <!-- Preloader -->
     <div id="initial-loader" class="fixed inset-0 bg-paper-50 dark:bg-ink-900 flex flex-col items-center justify-center z-50 transition-opacity">
       <div class="w-14 h-14 rounded-2xl bg-white border border-ink-200 dark:border-ink-700 p-2 shadow-md mb-3 flex items-center justify-center">
         <img src="./asset/emoon-industrial.webp" alt="Emoon Industrial" class="w-full h-full object-contain" />
       </div>
       <div class="text-sm font-bold text-ink-900 dark:text-white font-display">
-        GCWH Garment Hub
+        Mon-FG
       </div>
       <div class="text-xs text-ink-400 font-mono mt-1.5 flex items-center gap-2">
         <svg class="animate-spin w-3.5 h-3.5 text-hazard-500" fill="none" viewBox="0 0 24 24">
