@@ -73,10 +73,15 @@ export default {
       </div>
 
       <div class="po-card__footer">
-        <span :class="{ 'text-emerald-600 dark:text-emerald-400 font-bold': po.status === 'Ready to Ship' }">
-          {{ po.status === 'Ready to Ship' ? '✓ Siap Done Shipment' : (isUrgentPO(po) ? 'Perlu perhatian' : 'Detail PO & tracking') }}
+        <span class="inline-flex items-center gap-1.5" :class="{ 'text-emerald-600 dark:text-emerald-400 font-bold': po.status === 'Ready to Ship' }">
+          <svg v-if="po.status === 'Ready to Ship'" class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+          </svg>
+          <span>{{ po.status === 'Ready to Ship' ? 'Siap Done Shipment' : (isUrgentPO(po) ? 'Perlu perhatian' : 'Detail PO & tracking') }}</span>
         </span>
-        <span aria-hidden="true">→</span>
+        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+        </svg>
       </div>
     </article>
   `,

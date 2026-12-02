@@ -24,11 +24,18 @@ export default {
         <!-- Header -->
         <div class="bg-ink-900 dark:bg-gray-900 border-b border-ink-700 dark:border-gray-700 p-4 flex justify-between items-center">
           <h3 class="text-lg font-mono font-bold text-white flex items-center gap-2">
-            <span class="bg-hazard-500/20 text-hazard-400 p-1.5 rounded-lg">📍</span>
+            <span class="bg-hazard-500/20 text-hazard-400 p-1.5 rounded-lg inline-flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+            </span>
             Update Lokasi Rak Warna
           </h3>
-          <button @click="$emit('close')" class="text-ink-400 hover:text-white p-1">
-            ✕
+          <button type="button" @click="$emit('close')" class="text-ink-400 hover:text-white p-1.5 rounded-lg transition" aria-label="Tutup">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
         </div>
 
