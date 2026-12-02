@@ -4,13 +4,28 @@ export default {
   name: "PoCard",
   props: {
     po: { type: Object, required: true },
+    qtyVerifications: { type: Array, default: () => [] },
   },
   emits: ["open-drawer"],
-  setup() {
+  setup(props) {
+    const { computed } = Vue;
     const formatDateOnly = (val) => {
       if (!val) return "-";
       return val.split("T")[0];
     };
+
+    const poQtyBadge = computed(() => {
+      const items = (props.qtyVerifications || []).filter(
+        (v) => v.po_id === props.po.id,
+      );
+      if (items.some((v) => v.status === "updated_by_admin")) {
+        return { label: "Qty Diperbarui", type: "updated" };
+      }
+      if (items.some((v) => v.status === "pending_admin")) {
+        return { label: "Cek Qty Admin", type: "pending" };
+      }
+      return null;
+    });
 
     const getGlobalRack = (po) => {
       if (!po.colors || po.colors.length === 0) return "BELUM SET";
@@ -23,7 +38,7 @@ export default {
       return [...new Set(racks)].join(", ");
     };
 
-    return { getBuyerBadgeClass, getStatusBadge, isUrgentPO, getGlobalRack, formatDateOnly };
+    return { getBuyerBadgeClass, getStatusBadge, isUrgentPO, getGlobalRack, formatDateOnly, poQtyBadge };
   },
   template: `
     <article
@@ -41,6 +56,13 @@ export default {
           <div class="po-card__buyer-line">
             <img v-if="po.buyer_logo" :src="po.buyer_logo" :alt="po.buyer" class="po-card__logo" @error="$event.target.style.display='none'" />
             <span :class="getBuyerBadgeClass(po.buyer)" class="text-[10px] font-mono font-bold">{{ po.buyer }}</span>
+            <span
+              v-if="poQtyBadge"
+              class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold"
+              :class="poQtyBadge.type === 'updated' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'"
+            >
+              {{ poQtyBadge.label }}
+            </span>
           </div>
           <h3 class="po-card__number">{{ po.po_number }}</h3>
           <p class="po-card__style">Style <strong>{{ po.style_code }}</strong></p>

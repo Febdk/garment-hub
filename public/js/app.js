@@ -8,6 +8,7 @@ import { verifyToken } from "./api.js";
 import HeaderBar from "./components/HeaderBar.js";
 import StatsCards from "./components/StatsCards.js";
 import CriticalPanel from "./components/CriticalPanel.js";
+import QtyVerificationPanel from "./components/QtyVerificationPanel.js";
 import FilterToolbar from "./components/FilterToolbar.js";
 import PoCard from "./components/PoCard.js";
 import PoTable from "./components/PoTable.js";
@@ -34,6 +35,7 @@ const app = createApp({
     HeaderBar,
     StatsCards,
     CriticalPanel,
+    QtyVerificationPanel,
     FilterToolbar,
     PoCard,
     PoTable,
@@ -93,6 +95,7 @@ const app = createApp({
     const adminSubTab = ref("active"); // 'active' | 'overdue' | 'shipped' | 'archive'
     const isLoading = ref(true);
     const items = ref([]);
+    const qtyVerifications = ref([]);
     const buyers = ref([...DEFAULT_BUYERS]);
     const stats = ref({
       total_po: 0,
@@ -106,7 +109,8 @@ const app = createApp({
     const searchQuery = ref("");
     const selectedBuyerFilter = ref("");
     const selectedStatusFilter = ref("");
-    const selectedDateFilter = ref("");
+    const selectedDateFromFilter = ref("");
+    const selectedDateToFilter = ref("");
     const filterUrgentOnly = ref(false);
     const message = ref("");
 
@@ -219,6 +223,11 @@ const app = createApp({
         if (resStats.ok) stats.value = await resStats.json();
       } catch (e) {}
 
+      try {
+        const resVerify = await api.getQtyVerifications();
+        if (resVerify.ok) qtyVerifications.value = await resVerify.json();
+      } catch (e) {}
+
       isLoading.value = false;
     };
 
@@ -251,7 +260,8 @@ const app = createApp({
       searchQuery.value = "";
       selectedBuyerFilter.value = "";
       selectedStatusFilter.value = "";
-      selectedDateFilter.value = "";
+      selectedDateFromFilter.value = "";
+      selectedDateToFilter.value = "";
       filterUrgentOnly.value = false;
     };
 
@@ -539,6 +549,99 @@ const app = createApp({
         showPlacementModal.value = false;
         fetchData();
         setTimeout(() => (message.value = ""), 3000);
+      }
+    };
+
+    // --- VERIFIKASI QTY TARGET (Helper -> Admin -> Helper) ---
+    const submitQtyVerificationRequest = async ({ po, color_id, note }) => {
+      if (!po || !po.id) return;
+      try {
+        const res = await api.requestQtyVerification({
+          po_id: po.id,
+          color_id: color_id || null,
+          note: note || "",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          message.value =
+            data.message ||
+            `Permintaan verifikasi qty PO ${po.po_number} berhasil dikirim ke Admin.`;
+          fetchData();
+          setTimeout(() => (message.value = ""), 4000);
+        } else {
+          alert("Gagal mengirim verifikasi: " + (data.error || "Terjadi kesalahan"));
+        }
+      } catch (e) {
+        alert("Gagal terhubung ke server.");
+      }
+    };
+
+    const resolveQtyVerification = async (item) => {
+      if (!item || !item.id) return;
+      try {
+        const res = await api.resolveQtyVerification(item.id, {
+          resolution_note: "Qty target sudah diverifikasi & sesuai oleh Admin",
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          message.value =
+            data.message || "Verifikasi qty selesai & diteruskan ke Helper.";
+          fetchData();
+          setTimeout(() => (message.value = ""), 4000);
+        } else {
+          alert("Gagal memverifikasi: " + (data.error || "Terjadi kesalahan"));
+        }
+      } catch (e) {
+        alert("Gagal terhubung ke server.");
+      }
+    };
+
+    const acknowledgeQtyVerification = async (item) => {
+      if (!item || !item.id) return;
+      try {
+        const res = await api.acknowledgeQtyVerification(item.id);
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          message.value =
+            data.message || "Perubahan qty target telah dikonfirmasi.";
+          fetchData();
+          setTimeout(() => (message.value = ""), 3500);
+        } else {
+          alert("Gagal konfirmasi: " + (data.error || "Terjadi kesalahan"));
+        }
+      } catch (e) {
+        alert("Gagal terhubung ke server.");
+      }
+    };
+
+    // Klik notifikasi langsung mengarahkan ke PO & aksi yang dituju
+    const openVerificationTarget = (item) => {
+      if (!item) return;
+      const targetPo = items.value.find((p) => p.id === item.po_id);
+      if (!targetPo) {
+        alert(`PO ${item.po_number || ""} tidak ditemukan di daftar aktif.`);
+        return;
+      }
+
+      // Reset filter yang berpotensi menyembunyikan PO terkait lalu fokuskan sub-tab
+      resetFilters();
+      searchQuery.value = targetPo.po_number || "";
+
+      if (isAdmin.value && activeTab.value === "admin") {
+        if (isShippedPO(targetPo)) {
+          adminSubTab.value = "shipped";
+        } else if (targetPo.status === "Archived") {
+          adminSubTab.value = "archive";
+        } else {
+          const shipDate = getEffectiveShipmentDate(targetPo);
+          adminSubTab.value =
+            shipDate && shipDate < todayStr.value ? "overdue" : "active";
+        }
+        // Langsung buka EditModal agar Admin bisa tinjau & update total_qty final
+        openEditModal(targetPo);
+      } else {
+        // Mode Helper: langsung buka detail drawer PO terkait
+        openPoDrawer(targetPo);
       }
     };
 
@@ -1323,6 +1426,11 @@ const app = createApp({
       return d ? d.split("T")[0] : null;
     };
 
+    const normalizeBuyerName = (buyer) => {
+      const name = typeof buyer === "string" ? buyer : buyer?.name;
+      return String(name || "").trim().toLocaleLowerCase("id-ID");
+    };
+
     // Tanggal PO dikonfirmasi Done Shipment (prioritas: shipped_at dari DB -> updated_at -> fallback local -> tanggal shipment)
     const getShippedDateStr = (po) => {
       if (po.shipped_at) return getLocalDateStr(po.shipped_at);
@@ -1426,7 +1534,8 @@ const app = createApp({
         }
         if (
           selectedBuyerFilter.value &&
-          po.buyer !== selectedBuyerFilter.value
+          normalizeBuyerName(po.buyer) !==
+            normalizeBuyerName(selectedBuyerFilter.value)
         ) {
           return false;
         }
@@ -1436,10 +1545,20 @@ const app = createApp({
         ) {
           return false;
         }
-        // --- FILTER TANGGAL SHIPMENT ---
-        if (selectedDateFilter.value) {
-          const effectiveDate = getEffectiveShipmentDate(po);
-          if (effectiveDate !== selectedDateFilter.value) {
+        // Filter shipment date within inclusive From–To range.
+        const effectiveDate = getEffectiveShipmentDate(po);
+        if (selectedDateFromFilter.value || selectedDateToFilter.value) {
+          if (!effectiveDate) return false;
+          if (
+            selectedDateFromFilter.value &&
+            effectiveDate < selectedDateFromFilter.value
+          ) {
+            return false;
+          }
+          if (
+            selectedDateToFilter.value &&
+            effectiveDate > selectedDateToFilter.value
+          ) {
             return false;
           }
         }
@@ -1472,7 +1591,8 @@ const app = createApp({
           searchQuery.value ||
           selectedBuyerFilter.value ||
           selectedStatusFilter.value ||
-          selectedDateFilter.value ||
+          selectedDateFromFilter.value ||
+          selectedDateToFilter.value ||
           filterUrgentOnly.value
         ),
     );
@@ -1511,12 +1631,14 @@ const app = createApp({
       shippedTodayCount,
       isLoading,
       items,
+      qtyVerifications,
       buyers,
       stats,
       searchQuery,
       selectedBuyerFilter,
       selectedStatusFilter,
-      selectedDateFilter,
+      selectedDateFromFilter,
+      selectedDateToFilter,
       filterUrgentOnly,
       message,
       showPlacementModal,
@@ -1543,6 +1665,10 @@ const app = createApp({
       deletePO,
       openPlacementModal,
       savePlacement,
+      submitQtyVerificationRequest,
+      resolveQtyVerification,
+      acknowledgeQtyVerification,
+      openVerificationTarget,
       exportToExcel,
       printReport,
       criticalPOs,

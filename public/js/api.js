@@ -143,3 +143,32 @@ export const getPoMovements = (id) =>
   authFetch(`/api/po/${id}/movements`, {
     headers: getAuthHeaders(),
   });
+
+// =========================================================================
+// API VERIFIKASI QTY TARGET (Helper -> Admin -> Helper)
+// =========================================================================
+
+export const getQtyVerifications = () =>
+  authFetch("/api/qty-verifications", {
+    headers: getAuthHeaders(),
+  });
+
+export const requestQtyVerification = (payload) =>
+  authFetch("/api/qty-verifications", {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+
+export const resolveQtyVerification = (id, payload = {}) =>
+  authFetch(`/api/qty-verifications/${id}/resolve`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+
+export const acknowledgeQtyVerification = (id) =>
+  authFetch(`/api/qty-verifications/${id}/acknowledge`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+  });

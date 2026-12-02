@@ -190,6 +190,34 @@ CREATE TABLE `carton_movements` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci AUTO_INCREMENT=1;
 
 -- --------------------------------------------------------
+-- Tabel `qty_verification_requests`
+-- Antrean verifikasi qty estimasi vs final (Helper -> Admin -> Helper)
+-- --------------------------------------------------------
+
+CREATE TABLE `qty_verification_requests` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `po_id` int(11) NOT NULL,
+  `color_id` int(11) DEFAULT NULL,
+  `color_code` varchar(50) DEFAULT NULL,
+  `status` enum('pending_admin','updated_by_admin','acknowledged') NOT NULL DEFAULT 'pending_admin',
+  `requested_by` varchar(100) NOT NULL,
+  `request_note` text DEFAULT NULL,
+  `physical_qty_snapshot` int(11) NOT NULL DEFAULT 0,
+  `target_qty_before` int(11) NOT NULL DEFAULT 0,
+  `target_qty_after` int(11) DEFAULT NULL,
+  `resolved_by` varchar(100) DEFAULT NULL,
+  `resolution_note` text DEFAULT NULL,
+  `acknowledged_by` varchar(100) DEFAULT NULL,
+  `created_at` datetime NOT NULL DEFAULT current_timestamp(),
+  `resolved_at` datetime DEFAULT NULL,
+  `acknowledged_at` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_qvr_po_id` (`po_id`),
+  KEY `idx_qvr_status` (`status`),
+  CONSTRAINT `qvr_po_ibfk_1` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci AUTO_INCREMENT=1;
+
+-- --------------------------------------------------------
 -- Tabel `audit_logs`
 -- Diisi recordLog() dari hampir semua endpoint; dibaca GET /api/logs (100 terakhir)
 -- --------------------------------------------------------

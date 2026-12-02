@@ -1,6 +1,6 @@
 import { getPoMovements } from "../../api.js";
 
-const { ref, watch } = Vue;
+const { ref, watch, computed } = Vue;
 
 export default {
   name: "PoDetailDrawer",
@@ -13,8 +13,20 @@ export default {
       type: Boolean,
       default: false,
     },
+    qtyVerifications: {
+      type: Array,
+      default: () => [],
+    },
   },
-  emits: ["close", "open-carton-in", "open-carton-out", "open-placement", "confirm-shipment"],
+  emits: [
+    "close",
+    "open-carton-in",
+    "open-carton-out",
+    "open-placement",
+    "confirm-shipment",
+    "request-qty-verify",
+    "acknowledge-qty",
+  ],
   setup(props, { emit }) {
     const movements = ref([]);
     const isLoading = ref(false);
@@ -61,11 +73,26 @@ export default {
       });
     };
 
+    const poVerifications = computed(() => {
+      if (!props.po || !props.qtyVerifications) return [];
+      return props.qtyVerifications.filter((v) => v.po_id === props.po.id);
+    });
+
+    const updatedAlerts = computed(() =>
+      poVerifications.value.filter((v) => v.status === "updated_by_admin"),
+    );
+
+    const pendingRequests = computed(() =>
+      poVerifications.value.filter((v) => v.status === "pending_admin"),
+    );
+
     return {
       movements,
       isLoading,
       closeDrawer,
       formatDate,
+      updatedAlerts,
+      pendingRequests,
     };
   },
   template: `
@@ -136,6 +163,44 @@ export default {
                 <span v-if="po.shipped_by" class="text-gray-400">({{ po.shipped_by }})</span>
               </p>
             </div>
+          </div>
+
+          <!-- Notifikasi Qty Diperbarui oleh Admin (Menunggu Konfirmasi Helper) -->
+          <div
+            v-for="alert in updatedAlerts"
+            :key="'drawer-upd-' + alert.id"
+            class="bg-emerald-950/50 p-4 rounded-xl border border-emerald-500/40 space-y-2"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-xs font-bold text-emerald-300 uppercase tracking-wider">
+                Qty Target Diperbarui
+              </h3>
+              <span class="text-[10px] font-mono font-bold text-emerald-300 bg-emerald-900/60 px-2 py-0.5 rounded">
+                {{ alert.color_code ? 'Col ' + alert.color_code + ': ' : '' }}{{ alert.target_qty_before }} → {{ alert.target_qty_after ?? alert.target_qty_before }} Ktn
+              </span>
+            </div>
+            <p class="text-xs text-gray-300">
+              {{ alert.resolution_note || 'Admin telah memperbarui target qty final untuk PO ini.' }}
+            </p>
+            <button
+              type="button"
+              @click="$emit('acknowledge-qty', alert)"
+              class="w-full min-h-[42px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs transition flex items-center justify-center gap-1.5"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M5 13l4 4L19 7" />
+              </svg>
+              <span>Konfirmasi Sudah Dicek</span>
+            </button>
+          </div>
+
+          <!-- Status Menunggu Verifikasi Admin -->
+          <div
+            v-if="pendingRequests.length > 0"
+            class="bg-amber-950/40 p-3 rounded-xl border border-amber-500/40 text-xs text-amber-200 flex items-center justify-between gap-2"
+          >
+            <span>Menunggu verifikasi qty oleh Admin ({{ pendingRequests.length }})</span>
+            <span class="text-[10px] font-mono bg-amber-900/60 px-2 py-0.5 rounded text-amber-300">Pending Admin</span>
           </div>
 
           <!-- Konfirmasi Done Shipment oleh Helper (Hanya muncul saat status Ready to Ship) -->
@@ -216,13 +281,23 @@ export default {
                     <p>Rak: <b class="text-white font-bold">{{ color.rack_location || 'BELUM SET' }}</b></p>
                     <p>Fisik: <b class="text-white font-bold">{{ color.carton_qty || 0 }} Ktn</b></p>
                   </div>
-                  <button
-                    type="button"
-                    @click="$emit('open-placement', po, color)"
-                    class="bg-yellow-500/20 hover:bg-yellow-500 border border-yellow-500/50 text-yellow-500 hover:text-gray-900 px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition flex items-center gap-1"
-                  >
-                    Set Rak
-                  </button>
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      @click="$emit('request-qty-verify', { po, color_id: color.id, note: 'Mohon cek kesesuaian target qty Col ' + color.color_code })"
+                      class="bg-amber-500/15 hover:bg-amber-500 border border-amber-500/40 text-amber-400 hover:text-gray-900 px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold transition"
+                      title="Minta Admin memverifikasi qty target warna ini"
+                    >
+                      Cek Qty
+                    </button>
+                    <button
+                      type="button"
+                      @click="$emit('open-placement', po, color)"
+                      class="bg-yellow-500/20 hover:bg-yellow-500 border border-yellow-500/50 text-yellow-500 hover:text-gray-900 px-3 py-1.5 rounded-lg text-xs font-mono font-bold transition flex items-center gap-1"
+                    >
+                      Set Rak
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

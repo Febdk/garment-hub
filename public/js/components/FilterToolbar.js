@@ -6,7 +6,8 @@ export default {
     search: { type: String, required: true },
     buyer: { type: String, required: true },
     status: { type: String, required: true },
-    date: { type: String, default: "" },
+    dateFrom: { type: String, default: "" },
+    dateTo: { type: String, default: "" },
     buyers: { type: Array, required: true },
     showReset: { type: Boolean, required: true },
   },
@@ -14,7 +15,8 @@ export default {
     "update:search",
     "update:buyer",
     "update:status",
-    "update:date",
+    "update:date-from",
+    "update:date-to",
     "reset",
   ],
   setup(props) {
@@ -25,7 +27,8 @@ export default {
       let count = 0;
       if (props.buyer) count++;
       if (props.status) count++;
-      if (props.date) count++;
+      if (props.dateFrom) count++;
+      if (props.dateTo) count++;
       return count;
     });
 
@@ -85,7 +88,7 @@ export default {
           <span>Buyer</span>
           <select :value="buyer" @change="$emit('update:buyer', $event.target.value)">
             <option value="">Semua buyer ({{ buyers.length }})</option>
-            <option v-for="b in buyers" :key="b.name" :value="b.name">{{ b.name }}</option>
+            <option v-for="b in buyers" :key="typeof b === 'string' ? b : b.name" :value="typeof b === 'string' ? b : b.name">{{ typeof b === 'string' ? b : b.name }}</option>
           </select>
         </label>
 
@@ -98,8 +101,13 @@ export default {
         </label>
 
         <label class="filter-field">
-          <span>Shipment</span>
-          <input type="date" :value="date" @input="$emit('update:date', $event.target.value)" />
+          <span>Tanggal Form</span>
+          <input type="date" :value="dateFrom" @input="$emit('update:date-from', $event.target.value)" />
+        </label>
+
+        <label class="filter-field">
+          <span>Tanggal To</span>
+          <input type="date" :value="dateTo" @input="$emit('update:date-to', $event.target.value)" />
         </label>
 
         <button v-if="showReset" type="button" @click="$emit('reset')" class="filter-reset">
