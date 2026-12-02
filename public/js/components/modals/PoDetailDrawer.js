@@ -86,7 +86,6 @@ export default {
       poVerifications.value.filter((v) => v.status === "pending_admin"),
     );
 
-<<<<<<< HEAD
     const totalCartonInPA4 = computed(() => {
       if (!props.po) return 0;
       if (props.po.colors && props.po.colors.length > 0) {
@@ -101,8 +100,6 @@ export default {
       );
     });
 
-=======
->>>>>>> cc6d26d4d9bf36df7a27438bd5e2863b36d8dcb9
     return {
       movements,
       isLoading,
@@ -110,10 +107,7 @@ export default {
       formatDate,
       updatedAlerts,
       pendingRequests,
-<<<<<<< HEAD
       totalCartonInPA4,
-=======
->>>>>>> cc6d26d4d9bf36df7a27438bd5e2863b36d8dcb9
     };
   },
   template: `
