@@ -86,6 +86,20 @@ export default {
       poVerifications.value.filter((v) => v.status === "pending_admin"),
     );
 
+    const totalCartonInPA4 = computed(() => {
+      if (!props.po) return 0;
+      if (props.po.colors && props.po.colors.length > 0) {
+        return props.po.colors.reduce(
+          (sum, c) => sum + (Number(c.carton_qty) || 0),
+          0,
+        );
+      }
+      return Math.max(
+        0,
+        (Number(props.po.qty_in) || 0) - (Number(props.po.qty_out) || 0),
+      );
+    });
+
     return {
       movements,
       isLoading,
@@ -93,6 +107,7 @@ export default {
       formatDate,
       updatedAlerts,
       pendingRequests,
+      totalCartonInPA4,
     };
   },
   template: `
@@ -233,7 +248,7 @@ export default {
             <div class="grid grid-cols-2 gap-3 text-center">
               <div class="bg-gray-900/50 p-3 rounded-lg border border-gray-700/50">
                 <p class="text-[10px] text-gray-400 uppercase mb-1">Masuk (PA4)</p>
-                <p class="text-2xl font-bold text-green-400">{{ po.qty_in || 0 }}</p>
+                <p class="text-2xl font-bold text-green-400">{{ totalCartonInPA4 }}</p>
               </div>
               <div class="bg-gray-900/50 p-3 rounded-lg border border-gray-700/50">
                 <p class="text-[10px] text-gray-400 uppercase mb-1">Keluar (ke PA3)</p>
