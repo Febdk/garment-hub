@@ -368,19 +368,19 @@ html:not(.dark) body {
     background: #1e293b;
   }
 
-  /* Bottom Sheet Modals */
-  html body .fixed.inset-0 {
+  /* Bottom Sheet Modals (kecualikan backdrop .absolute & drawer .h-full) */
+  html body .fixed.inset-0:not(.justify-end) {
     align-items: flex-end;
     padding: 0;
   }
-  html body .fixed.inset-0 > div {
+  html body .fixed.inset-0:not(.justify-end) > div:not(.absolute):not(.h-full) {
     width: 100%;
     max-width: 100%;
     max-height: 90dvh;
     overflow-y: auto;
     border-radius: 1.5rem 1.5rem 0 0;
     margin: 0;
-    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -695,19 +695,18 @@ html body h3 {
   block-size: 42px;
   flex: 0 0 42px;
   border-radius: 12px;
-  background: #ffffff;
-  border: 1px solid var(--line);
-  padding: 3px;
+  background: transparent;
+  padding: 0;
   display: grid;
   place-items: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
   overflow: hidden;
 }
 .brand-mark img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  border-radius: 8px;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .brand-copy { min-inline-size: 0; }
@@ -895,7 +894,7 @@ html body .po-table thead {
     block-size: 34px;
     flex-basis: 34px;
     border-radius: 9px;
-    padding: 2px;
+    padding: 0;
   }
   .brand-name { font-size: 0.88rem; }
   .brand-subtitle { display: none; }

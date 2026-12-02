@@ -40,7 +40,7 @@ export default {
         <!-- Brand Lockup -->
         <div class="brand-lockup">
           <div class="brand-mark" aria-hidden="true">
-            <img src="./asset/emoon-industrial.webp" alt="Emoon Industrial" class="w-full h-full object-contain rounded-[inherit]" />
+            <img src="./asset/mon-fg-icon.webp" alt="Mon-FG" class="w-full h-full object-cover rounded-[inherit]" />
           </div>
           <div class="brand-copy">
             <div class="brand-name">Mon-FG</div>

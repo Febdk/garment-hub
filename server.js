@@ -133,22 +133,20 @@ const db = pool.promise();
 // ── Pastikan kolom tambahan tersedia (idempotent untuk DB lama) ────
 async function ensureSchemaColumns() {
   try {
-    const dbName = process.env.DB_NAME || "garment_warehouse";
     const [cols] = await db.query(
       `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'purchase_orders'
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'purchase_orders'
          AND COLUMN_NAME IN ('shipped_at', 'shipped_by')`,
-      [dbName],
     );
     const existing = new Set(cols.map((c) => c.COLUMN_NAME));
     if (!existing.has("shipped_at")) {
       await db.query(
-        `ALTER TABLE purchase_orders ADD COLUMN shipped_at datetime DEFAULT NULL AFTER qty_out`,
+        `ALTER TABLE purchase_orders ADD COLUMN shipped_at datetime DEFAULT NULL`,
       );
     }
     if (!existing.has("shipped_by")) {
       await db.query(
-        `ALTER TABLE purchase_orders ADD COLUMN shipped_by varchar(100) DEFAULT NULL AFTER shipped_at`,
+        `ALTER TABLE purchase_orders ADD COLUMN shipped_by varchar(100) DEFAULT NULL`,
       );
     }
   } catch (err) {
