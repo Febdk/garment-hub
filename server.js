@@ -174,6 +174,20 @@ async function ensureSchemaColumns() {
         CONSTRAINT qvr_po_ibfk_1 FOREIGN KEY (po_id) REFERENCES purchase_orders (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
     `);
+
+    // Rapikan penulisan nama buyer lama di DB (idempotent)
+    await db.query(
+      `UPDATE IGNORE buyers SET buyer_name = 'Outerknown' WHERE LOWER(buyer_name) = 'oterknown'`,
+    );
+    await db.query(
+      `UPDATE IGNORE buyers SET buyer_name = 'Tommy Bahama' WHERE LOWER(buyer_name) = 'tomy bahama'`,
+    );
+    await db.query(
+      `UPDATE purchase_orders SET buyer = 'Outerknown' WHERE LOWER(buyer) = 'oterknown'`,
+    );
+    await db.query(
+      `UPDATE purchase_orders SET buyer = 'Tommy Bahama' WHERE LOWER(buyer) = 'tomy bahama'`,
+    );
   } catch (err) {
     if (err.code !== "ER_NO_SUCH_TABLE") {
       console.error("Gagal memastikan kolom/tabel tambahan:", err.message);

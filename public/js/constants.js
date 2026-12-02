@@ -40,11 +40,11 @@ export const DEFAULT_BUYERS = [
     logo: "https://eformku.id//uploads/logo-bren/1790426921_idbt8ujyZi_1790426866959.webp",
   },
   {
-    name: "Tomy Bahama",
+    name: "Tommy Bahama",
     logo: "https://eformku.id//uploads/logo-bren/1790426413_idxtRYatD0_1790426009517.webp",
   },
   {
-    name: "OterKnown",
+    name: "Outerknown",
     logo: "https://eformku.id//uploads/logo-bren/1791878198_idP-6yfPhs_logos.webp",
   },
 ];

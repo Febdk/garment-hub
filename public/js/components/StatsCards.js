@@ -6,7 +6,7 @@ export default {
     totalOutCartons: { type: Number, default: 0 },
     shippedTodayCount: { type: Number, default: 0 },
   },
-  emits: ["toggle-urgent"],
+  emits: ["toggle-urgent", "open-summary"],
   template: `
     <section class="stats-grid grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4" aria-label="Ringkasan operasional">
       <article class="metric-card">
@@ -22,7 +22,7 @@ export default {
         </div>
       </article>
 
-      <article class="metric-card">
+      <button type="button" @click="$emit('open-summary', 'in')" class="metric-card" aria-label="Lihat ringkasan karton masuk PA4">
         <div class="metric-card__icon metric-card__icon--indigo" aria-hidden="true">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
@@ -33,9 +33,9 @@ export default {
           <strong class="metric-card__value">{{ stats.total_actual_cartons || 0 }}</strong>
           <span class="metric-card__hint">dari {{ stats.total_target_cartons || 0 }} target</span>
         </div>
-      </article>
+      </button>
 
-      <article class="metric-card">
+      <button type="button" @click="$emit('open-summary', 'out')" class="metric-card" aria-label="Lihat ringkasan karton keluar PA4">
         <div class="metric-card__icon metric-card__icon--amber" aria-hidden="true">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3" />
@@ -46,7 +46,7 @@ export default {
           <strong class="metric-card__value">{{ stats.total_out_cartons ?? totalOutCartons }}</strong>
           <span class="metric-card__hint">Ke Finishing (PA3)</span>
         </div>
-      </article>
+      </button>
 
       <article class="metric-card">
         <div class="metric-card__icon metric-card__icon--green" aria-hidden="true">

@@ -103,7 +103,7 @@ INSERT INTO `buyers` (`id`, `buyer_name`, `logo_url`, `created_at`, `name`) VALU
 (8, 'Dillard\'s', 'https://eformku.id//uploads/logo-bren/1790426770_idUNmgk3mT_1790426721958.webp', '2026-09-26 15:01:43', ''),
 (9, 'LL Bean', 'https://eformku.id//uploads/logo-bren/1790426397_idq9ghjewC_logos.webp', '2026-09-26 15:01:43', ''),
 (10, 'Poncho', 'https://eformku.id//uploads/logo-bren/1790426921_idbt8ujyZi_1790426866959.webp', '2026-09-26 15:01:43', ''),
-(11, 'Tomy Bahama', 'https://eformku.id//uploads/logo-bren/1790426413_idxtRYatD0_1790426009517.webp', '2026-09-26 15:15:17', '');
+(11, 'Tommy Bahama', 'https://eformku.id//uploads/logo-bren/1790426413_idxtRYatD0_1790426009517.webp', '2026-09-26 15:15:17', '');
 
 -- --------------------------------------------------------
 -- Tabel `purchase_orders`

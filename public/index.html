@@ -172,6 +172,7 @@
             :total-out-cartons="totalOutCartons"
             :shipped-today-count="shippedTodayCount"
             @toggle-urgent="filterUrgentOnly = !filterUrgentOnly"
+            @open-summary="openCartonSummary"
           ></stats-cards>
         </div>
 
@@ -412,6 +413,17 @@
         @close="showCartonOutModal = false"
         @success="fetchData"
       ></carton-out-modal>
+
+      <carton-summary-modal
+        :show="showCartonSummaryModal"
+        :mode="cartonSummaryMode"
+        :pos="items"
+        :stats="stats"
+        :total-out-cartons="totalOutCartons"
+        @close="showCartonSummaryModal = false"
+        @switch-mode="cartonSummaryMode = $event"
+        @open-po="openPoFromSummary"
+      ></carton-summary-modal>
       <!-- =========================================== -->
 
       <!-- MODAL LOGIN & USER MANAGEMENT -->

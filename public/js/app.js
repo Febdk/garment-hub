@@ -26,6 +26,7 @@ import SkeletonLoader from "./components/SkeletonLoader.js";
 import PoDetailDrawer from "./components/modals/PoDetailDrawer.js";
 import CartonInModal from "./components/modals/CartonInModal.js";
 import CartonOutModal from "./components/modals/CartonOutModal.js";
+import CartonSummaryModal from "./components/modals/CartonSummaryModal.js";
 
 // --- KOMPONEN BULK UPLOAD PO ---
 import BulkUploadModal from "./components/modals/BulkUploadModal.js";
@@ -52,6 +53,7 @@ const app = createApp({
     PoDetailDrawer,
     CartonInModal,
     CartonOutModal,
+    CartonSummaryModal,
     // --- REGISTER BULK UPLOAD PO ---
     BulkUploadModal,
   },
@@ -124,6 +126,8 @@ const app = createApp({
     const showPoDrawer = ref(false);
     const showCartonInModal = ref(false);
     const showCartonOutModal = ref(false);
+    const showCartonSummaryModal = ref(false);
+    const cartonSummaryMode = ref("in");
     const selectedPO = ref(null); // Menyimpan data PO yang sedang diklik untuk Drawer
 
     const activePO = ref({});
@@ -143,6 +147,16 @@ const app = createApp({
     const openCartonOutModal = (po) => {
       selectedPO.value = po;
       showCartonOutModal.value = true;
+    };
+
+    const openCartonSummary = (mode = "in") => {
+      cartonSummaryMode.value = mode;
+      showCartonSummaryModal.value = true;
+    };
+
+    const openPoFromSummary = (po) => {
+      showCartonSummaryModal.value = false;
+      openPoDrawer(po);
     };
 
     const form = ref({
@@ -1612,10 +1626,14 @@ const app = createApp({
       showPoDrawer,
       showCartonInModal,
       showCartonOutModal,
+      showCartonSummaryModal,
+      cartonSummaryMode,
       selectedPO,
       openPoDrawer,
       openCartonInModal,
       openCartonOutModal,
+      openCartonSummary,
+      openPoFromSummary,
       fetchData, // Diekspos agar bisa di-call dari modal sukses
 
       logout,
