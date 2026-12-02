@@ -10,6 +10,7 @@ export default {
   props: {
     pos: { type: Array, required: true },
     activeSubTab: { type: String, default: "active" },
+    qtyVerifications: { type: Array, default: () => [] },
   },
   emits: [
     "edit",
@@ -93,11 +94,23 @@ export default {
       },
     );
 
+    const getQtyBadge = (poId) => {
+      const list = (props.qtyVerifications || []).filter((v) => v.po_id === poId);
+      if (list.some((v) => v.status === "pending_admin")) {
+        return { label: "Perlu Verifikasi Qty", cls: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-700" };
+      }
+      if (list.some((v) => v.status === "updated_by_admin")) {
+        return { label: "Menunggu Konfirmasi Helper", cls: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700" };
+      }
+      return null;
+    };
+
     return {
       formatDateTime,
       formatDateOnly,
       getBuyerBadgeClass,
       getStatusBadge,
+      getQtyBadge,
       STATUS_OPTIONS,
       sizeValue,
       totalPages,
@@ -167,6 +180,11 @@ export default {
                   <div class="font-mono font-bold text-ink-900 dark:text-white text-sm">PO: {{ po.po_number }}</div>
                   <div class="text-[11px] text-ink-500 dark:text-ink-400 font-mono">
                     Style: <b class="text-ink-700 dark:text-ink-200">{{ po.style_code }}</b>
+                  </div>
+                  <div v-if="getQtyBadge(po.id)" class="pt-0.5">
+                    <span :class="getQtyBadge(po.id).cls" class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold">
+                      {{ getQtyBadge(po.id).label }}
+                    </span>
                   </div>
                 </td>
 

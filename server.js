@@ -149,9 +149,34 @@ async function ensureSchemaColumns() {
         `ALTER TABLE purchase_orders ADD COLUMN shipped_by varchar(100) DEFAULT NULL`,
       );
     }
+
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS qty_verification_requests (
+        id int(11) NOT NULL AUTO_INCREMENT,
+        po_id int(11) NOT NULL,
+        color_id int(11) DEFAULT NULL,
+        color_code varchar(50) DEFAULT NULL,
+        status enum('pending_admin','updated_by_admin','acknowledged') NOT NULL DEFAULT 'pending_admin',
+        requested_by varchar(100) NOT NULL,
+        request_note text DEFAULT NULL,
+        physical_qty_snapshot int(11) NOT NULL DEFAULT 0,
+        target_qty_before int(11) NOT NULL DEFAULT 0,
+        target_qty_after int(11) DEFAULT NULL,
+        resolved_by varchar(100) DEFAULT NULL,
+        resolution_note text DEFAULT NULL,
+        acknowledged_by varchar(100) DEFAULT NULL,
+        created_at datetime NOT NULL DEFAULT current_timestamp(),
+        resolved_at datetime DEFAULT NULL,
+        acknowledged_at datetime DEFAULT NULL,
+        PRIMARY KEY (id),
+        KEY idx_qvr_po_id (po_id),
+        KEY idx_qvr_status (status),
+        CONSTRAINT qvr_po_ibfk_1 FOREIGN KEY (po_id) REFERENCES purchase_orders (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+    `);
   } catch (err) {
     if (err.code !== "ER_NO_SUCH_TABLE") {
-      console.error("Gagal memastikan kolom purchase_orders:", err.message);
+      console.error("Gagal memastikan kolom/tabel tambahan:", err.message);
     }
   }
 }
@@ -666,6 +691,11 @@ app.put(
 
       await conn.beginTransaction();
 
+      const [oldColors] = await conn.query(
+        `SELECT id, color_code, total_qty, carton_qty FROM po_colors WHERE po_id = ?`,
+        [poId],
+      );
+
       const nextStatus = clean(status) || "Pending";
       await conn.query(
         `UPDATE purchase_orders SET
@@ -714,6 +744,96 @@ app.put(
             `INSERT INTO po_colors (po_id, color_code, total_qty, carton_qty, rack_location, helper_name) VALUES ?`,
             [colorValues],
           );
+        }
+
+        // Sinkronkan antrean verifikasi qty ketika Admin menyimpan perubahan PO
+        const actorName = req.user.full_name || req.user.username;
+        const newColorMap = new Map(
+          colors.map((c) => [
+            String(c.color_code || "").trim().toLowerCase(),
+            Number(c.total_qty) || 0,
+          ]),
+        );
+        const oldColorMap = new Map(
+          oldColors.map((c) => [
+            String(c.color_code || "").trim().toLowerCase(),
+            { qty: Number(c.total_qty) || 0, carton: Number(c.carton_qty) || 0 },
+          ]),
+        );
+        const totalNewQty = colors.reduce(
+          (sum, c) => sum + (Number(c.total_qty) || 0),
+          0,
+        );
+
+        const [pendingReqs] = await conn.query(
+          `SELECT id, color_code, target_qty_before FROM qty_verification_requests
+           WHERE po_id = ? AND status = 'pending_admin'`,
+          [poId],
+        );
+
+        const resolvedColorKeys = new Set();
+        for (const reqRow of pendingReqs) {
+          const key = String(reqRow.color_code || "").trim().toLowerCase();
+          const newTarget = key && newColorMap.has(key)
+            ? newColorMap.get(key)
+            : totalNewQty;
+          if (key) resolvedColorKeys.add(key);
+
+          await conn.query(
+            `UPDATE qty_verification_requests
+             SET status = 'updated_by_admin',
+                 target_qty_after = ?,
+                 resolved_by = ?,
+                 resolution_note = COALESCE(resolution_note, 'Qty target diperbarui/dikonfirmasi Admin'),
+                 resolved_at = NOW()
+             WHERE id = ?`,
+            [newTarget, actorName, reqRow.id],
+          );
+        }
+
+        // Jika Admin merevisi total_qty di luar permintaan pending, beri notifikasi ke Helper
+        for (const c of colors) {
+          const code = String(c.color_code || "").trim();
+          const key = code.toLowerCase();
+          if (!key || resolvedColorKeys.has(key)) continue;
+          const prev = oldColorMap.get(key);
+          const nextQty = Number(c.total_qty) || 0;
+          if (prev && prev.qty !== nextQty) {
+            const [existingAlert] = await conn.query(
+              `SELECT id FROM qty_verification_requests
+               WHERE po_id = ? AND LOWER(COALESCE(color_code, '')) = ? AND status = 'updated_by_admin'
+               LIMIT 1`,
+              [poId, key],
+            );
+            if (existingAlert.length > 0) {
+              await conn.query(
+                `UPDATE qty_verification_requests
+                 SET target_qty_after = ?,
+                     resolved_by = ?,
+                     resolution_note = 'Admin merevisi qty target final',
+                     resolved_at = NOW()
+                 WHERE id = ?`,
+                [nextQty, actorName, existingAlert[0].id],
+              );
+            } else {
+              await conn.query(
+                `INSERT INTO qty_verification_requests
+                 (po_id, color_code, status, requested_by, request_note, physical_qty_snapshot, target_qty_before, target_qty_after, resolved_by, resolution_note, resolved_at)
+                 VALUES (?, ?, 'updated_by_admin', ?, ?, ?, ?, ?, ?, ?, NOW())`,
+                [
+                  poId,
+                  code,
+                  actorName,
+                  "Revisi qty target oleh Admin",
+                  prev.carton,
+                  prev.qty,
+                  nextQty,
+                  actorName,
+                  "Admin merevisi qty target final",
+                ],
+              );
+            }
+          }
         }
       }
 
@@ -1119,6 +1239,222 @@ app.get("/api/po/:id/movements", authenticateToken, async (req, res) => {
     res.status(500).json({ error: "Gagal mengambil riwayat karton" });
   }
 });
+
+// =========================================================================
+// API VERIFIKASI QTY TARGET (Helper -> Admin -> Helper)
+// =========================================================================
+
+app.get("/api/qty-verifications", authenticateToken, async (req, res) => {
+  try {
+    const [rows] = await db.query(
+      `SELECT q.*,
+              po.po_number,
+              po.buyer,
+              po.style_code,
+              po.status AS po_status,
+              po.ex_fty_date,
+              po.revised_ex_fty_date
+       FROM qty_verification_requests q
+       INNER JOIN purchase_orders po ON po.id = q.po_id
+       WHERE q.status IN ('pending_admin', 'updated_by_admin')
+       ORDER BY FIELD(q.status, 'pending_admin', 'updated_by_admin'), q.created_at DESC`,
+    );
+    res.json(rows);
+  } catch (err) {
+    sendServerError(res, err, "GET /api/qty-verifications");
+  }
+});
+
+app.post("/api/qty-verifications", authenticateToken, async (req, res) => {
+  try {
+    const { po_id, color_id, note } = req.body;
+    if (!po_id) {
+      return res.status(400).json({ error: "po_id wajib diisi." });
+    }
+
+    const [poRows] = await db.query(
+      "SELECT id, po_number FROM purchase_orders WHERE id = ?",
+      [po_id],
+    );
+    if (poRows.length === 0) {
+      return res.status(404).json({ error: "PO tidak ditemukan." });
+    }
+    const po = poRows[0];
+
+    let colorCode = null;
+    let targetBefore = 0;
+    let physicalSnap = 0;
+
+    if (color_id) {
+      const [colRows] = await db.query(
+        "SELECT id, color_code, total_qty, carton_qty FROM po_colors WHERE id = ? AND po_id = ?",
+        [color_id, po_id],
+      );
+      if (colRows.length > 0) {
+        colorCode = colRows[0].color_code;
+        targetBefore = Number(colRows[0].total_qty) || 0;
+        physicalSnap = Number(colRows[0].carton_qty) || 0;
+      }
+    } else {
+      const [sumRows] = await db.query(
+        "SELECT COALESCE(SUM(total_qty), 0) AS target_sum, COALESCE(SUM(carton_qty), 0) AS phys_sum FROM po_colors WHERE po_id = ?",
+        [po_id],
+      );
+      targetBefore = Number(sumRows[0]?.target_sum) || 0;
+      physicalSnap = Number(sumRows[0]?.phys_sum) || 0;
+    }
+
+    const actorName = req.user.full_name || req.user.username;
+    const cleanNote =
+      clean(note) || "Mohon verifikasi qty target final untuk PO ini";
+
+    // Cegah duplikat pending untuk PO & warna yang sama
+    const [existingPending] = await db.query(
+      `SELECT id FROM qty_verification_requests
+       WHERE po_id = ? AND COALESCE(color_code, '') = COALESCE(?, '') AND status = 'pending_admin'
+       LIMIT 1`,
+      [po_id, colorCode],
+    );
+
+    if (existingPending.length > 0) {
+      await db.query(
+        `UPDATE qty_verification_requests
+         SET request_note = ?, physical_qty_snapshot = ?, target_qty_before = ?, requested_by = ?, created_at = NOW()
+         WHERE id = ?`,
+        [cleanNote, physicalSnap, targetBefore, actorName, existingPending[0].id],
+      );
+      await recordLog(
+        req.user.username,
+        "REQUEST_QTY_VERIFY",
+        `Memperbarui permintaan verifikasi qty PO #${po.po_number}${colorCode ? ` (Col ${colorCode})` : ""}`,
+      );
+      return res.json({
+        id: existingPending[0].id,
+        message: "Permintaan verifikasi qty sudah diperbarui untuk Admin.",
+      });
+    }
+
+    const [insertRes] = await db.query(
+      `INSERT INTO qty_verification_requests
+       (po_id, color_id, color_code, status, requested_by, request_note, physical_qty_snapshot, target_qty_before)
+       VALUES (?, ?, ?, 'pending_admin', ?, ?, ?, ?)`,
+      [
+        po_id,
+        color_id || null,
+        colorCode,
+        actorName,
+        cleanNote,
+        physicalSnap,
+        targetBefore,
+      ],
+    );
+
+    await recordLog(
+      req.user.username,
+      "REQUEST_QTY_VERIFY",
+      `Minta verifikasi qty PO #${po.po_number}${colorCode ? ` (Col ${colorCode})` : ""} — Target: ${targetBefore}, Fisik: ${physicalSnap}`,
+    );
+
+    res.json({
+      id: insertRes.insertId,
+      message: `Permintaan verifikasi qty PO ${po.po_number} berhasil dikirim ke Admin.`,
+    });
+  } catch (err) {
+    sendServerError(res, err, "POST /api/qty-verifications");
+  }
+});
+
+app.put(
+  "/api/qty-verifications/:id/resolve",
+  authenticateToken,
+  authorizeRole("Admin", "admin"),
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { resolution_note, target_qty_after } = req.body || {};
+
+      const [rows] = await db.query(
+        `SELECT q.*, po.po_number FROM qty_verification_requests q
+         INNER JOIN purchase_orders po ON po.id = q.po_id
+         WHERE q.id = ?`,
+        [id],
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: "Permintaan tidak ditemukan." });
+      }
+      const reqRow = rows[0];
+      const actorName = req.user.full_name || req.user.username;
+
+      await db.query(
+        `UPDATE qty_verification_requests
+         SET status = 'updated_by_admin',
+             target_qty_after = COALESCE(?, target_qty_before),
+             resolved_by = ?,
+             resolution_note = ?,
+             resolved_at = NOW()
+         WHERE id = ?`,
+        [
+          target_qty_after !== undefined ? Number(target_qty_after) : null,
+          actorName,
+          clean(resolution_note) || "Qty target sudah diverifikasi Admin",
+          id,
+        ],
+      );
+
+      await recordLog(
+        req.user.username,
+        "RESOLVE_QTY_VERIFY",
+        `Verifikasi qty PO #${reqRow.po_number}${reqRow.color_code ? ` (Col ${reqRow.color_code})` : ""} selesai ditinjau Admin`,
+      );
+
+      res.json({
+        message: "Verifikasi qty selesai dan diteruskan ke Helper untuk konfirmasi.",
+      });
+    } catch (err) {
+      sendServerError(res, err, "PUT /api/qty-verifications/:id/resolve");
+    }
+  },
+);
+
+app.put(
+  "/api/qty-verifications/:id/acknowledge",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const [rows] = await db.query(
+        `SELECT q.*, po.po_number FROM qty_verification_requests q
+         INNER JOIN purchase_orders po ON po.id = q.po_id
+         WHERE q.id = ?`,
+        [id],
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ error: "Notifikasi tidak ditemukan." });
+      }
+      const reqRow = rows[0];
+      const actorName = req.user.full_name || req.user.username;
+
+      await db.query(
+        `UPDATE qty_verification_requests
+         SET status = 'acknowledged',
+             acknowledged_by = ?,
+             acknowledged_at = NOW()
+         WHERE id = ?`,
+        [actorName, id],
+      );
+
+      await recordLog(
+        req.user.username,
+        "ACK_QTY_VERIFY",
+        `Helper mengkonfirmasi perubahan qty PO #${reqRow.po_number}${reqRow.color_code ? ` (Col ${reqRow.color_code})` : ""}`,
+      );
+
+      res.json({ message: "Perubahan qty telah dikonfirmasi sudah dicek." });
+    } catch (err) {
+      sendServerError(res, err, "PUT /api/qty-verifications/:id/acknowledge");
+    }
+  },
+);
 
 // ── SPA Fallback ────────────────────────────────────────────────────
 app.get(/(.*)/, (req, res) => {

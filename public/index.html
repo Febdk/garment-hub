@@ -178,6 +178,16 @@
         <div class="workspace" :class="{ 'workspace--helper': !isAdmin }">
           <aside class="rail">
             <div class="no-print">
+              <qty-verification-panel
+                :verifications="qtyVerifications"
+                :is-admin="isAdmin"
+                :active-tab="activeTab"
+                @open-po="openVerificationTarget"
+                @resolve="resolveQtyVerification"
+                @acknowledge="acknowledgeQtyVerification"
+              ></qty-verification-panel>
+            </div>
+            <div class="no-print">
               <critical-panel
                 :critical-pos="criticalPOs"
                 :filter-urgent-only="filterUrgentOnly"
@@ -215,13 +225,15 @@
                 :search="searchQuery"
                 :buyer="selectedBuyerFilter"
                 :status="selectedStatusFilter"
-                :date="selectedDateFilter"
+                :date-from="selectedDateFromFilter"
+                :date-to="selectedDateToFilter"
                 :buyers="buyers"
                 :show-reset="hasActiveFilters"
                 @update:search="searchQuery = $event"
                 @update:buyer="selectedBuyerFilter = $event"
                 @update:status="selectedStatusFilter = $event"
-                @update:date="selectedDateFilter = $event"
+                @update:date-from="selectedDateFromFilter = $event"
+                @update:date-to="selectedDateToFilter = $event"
                 @reset="resetFilters"
               ></filter-toolbar>
             </div>
@@ -261,6 +273,7 @@
                   v-for="po in filteredPOs"
                   :key="po.id"
                   :po="po"
+                  :qty-verifications="qtyVerifications"
                   @open-placement="openPlacementModal"
                   @open-drawer="openPoDrawer"
                 ></po-card>
@@ -315,6 +328,7 @@
                 <po-table
                   :pos="filteredPOs"
                   :active-sub-tab="adminSubTab"
+                  :qty-verifications="qtyVerifications"
                   @edit="openEditModal"
                   @delete="deletePO"
                   @status-change="handleStatusChange"
@@ -374,11 +388,14 @@
       <po-detail-drawer
         :po="selectedPO"
         :is-open="showPoDrawer"
+        :qty-verifications="qtyVerifications"
         @close="showPoDrawer = false"
         @open-carton-in="openCartonInModal"
         @open-carton-out="openCartonOutModal"
         @open-placement="openPlacementModal"
         @confirm-shipment="confirmDoneShipment"
+        @request-qty-verify="submitQtyVerificationRequest"
+        @acknowledge-qty="acknowledgeQtyVerification"
       ></po-detail-drawer>
 
       <carton-in-modal
@@ -386,6 +403,7 @@
         :is-open="showCartonInModal"
         @close="showCartonInModal = false"
         @success="fetchData"
+        @request-qty-verify="submitQtyVerificationRequest"
       ></carton-in-modal>
 
       <carton-out-modal

@@ -8,11 +8,13 @@ export default {
     po: { type: Object, default: null },
     isOpen: { type: Boolean, default: false },
   },
-  emits: ["close", "success"],
+  emits: ["close", "success", "request-qty-verify"],
   setup(props, { emit }) {
     const selectedColorId = ref("");
     const quantity = ref("");
     const notes = ref("");
+    const verifyNote = ref("");
+    const showVerifyForm = ref(false);
     const isSubmitting = ref(false);
 
     // Reset form setiap kali modal dibuka
@@ -22,6 +24,8 @@ export default {
         if (newVal) {
           quantity.value = "";
           notes.value = "";
+          verifyNote.value = "";
+          showVerifyForm.value = false;
           // Auto-select jika warnanya cuma 1
           if (props.po && props.po.colors && props.po.colors.length === 1) {
             selectedColorId.value = props.po.colors[0].id;
@@ -31,6 +35,18 @@ export default {
         }
       },
     );
+
+    const triggerQtyVerify = () => {
+      emit("request-qty-verify", {
+        po: props.po,
+        color_id: selectedColorId.value || null,
+        note:
+          verifyNote.value.trim() ||
+          "Karton FG awal masuk — mohon verifikasi apakah qty target masih estimasi atau sudah final.",
+      });
+      showVerifyForm.value = false;
+      verifyNote.value = "";
+    };
 
     const handleSubmit = async () => {
       if (!selectedColorId.value) {
@@ -67,7 +83,16 @@ export default {
       }
     };
 
-    return { selectedColorId, quantity, notes, isSubmitting, handleSubmit };
+    return {
+      selectedColorId,
+      quantity,
+      notes,
+      verifyNote,
+      showVerifyForm,
+      isSubmitting,
+      handleSubmit,
+      triggerQtyVerify,
+    };
   },
   template: `
     <div v-if="isOpen && po" class="fixed inset-0 z-[60] flex items-center justify-center p-4">
@@ -134,6 +159,35 @@ export default {
               class="w-full bg-gray-900 border border-gray-600 text-white text-sm rounded-xl focus:ring-green-500 focus:border-green-500 block p-3" 
               placeholder="Misal: Kondisi karton mulus..."
             ></textarea>
+          </div>
+
+          <!-- Opsi Minta Verifikasi Qty Target ke Admin (untuk FG awal / selisih target) -->
+          <div class="rounded-xl border border-amber-500/30 bg-amber-950/30 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-amber-200">Target qty masih estimasi / ragu?</span>
+              <button
+                type="button"
+                @click="showVerifyForm = !showVerifyForm"
+                class="text-[11px] font-bold text-amber-400 hover:text-amber-300 underline"
+              >
+                {{ showVerifyForm ? 'Tutup' : 'Minta Verifikasi Qty' }}
+              </button>
+            </div>
+            <div v-if="showVerifyForm" class="space-y-2 pt-1">
+              <input
+                v-model="verifyNote"
+                type="text"
+                class="w-full bg-gray-900 border border-amber-700/60 text-white text-xs rounded-lg p-2.5"
+                placeholder="Catatan untuk Admin (opsional, cth: FG awal masuk)"
+              />
+              <button
+                type="button"
+                @click="triggerQtyVerify"
+                class="w-full min-h-[40px] bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold rounded-lg transition"
+              >
+                Kirim Warning Verifikasi ke Admin
+              </button>
+            </div>
           </div>
         </div>
 
