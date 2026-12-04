@@ -209,7 +209,10 @@ export default {
                 :key="'sum-m-' + r.po.id"
                 type="button"
                 @click="$emit('open-po', r.po)"
-                class="w-full text-left p-3 rounded-xl border border-ink-200 dark:border-ink-700 bg-paper-50 dark:bg-ink-900/60 hover:border-hazard-500 transition space-y-1"
+                class="w-full text-left p-3 rounded-xl border transition space-y-1"
+                :class="mode === 'in' && r.fisik > r.target
+                  ? 'border-rose-400 dark:border-rose-600 bg-rose-50/50 dark:bg-rose-950/30'
+                  : 'border-ink-200 dark:border-ink-700 bg-paper-50 dark:bg-ink-900/60 hover:border-hazard-500'"
               >
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-mono font-bold text-xs text-ink-900 dark:text-white truncate">
@@ -217,7 +220,9 @@ export default {
                   </span>
                   <span
                     class="px-2 py-0.5 rounded font-mono font-bold text-[11px] shrink-0"
-                    :class="mode === 'out' ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300'"
+                    :class="mode === 'out'
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : (r.fisik > r.target ? 'bg-rose-600 text-white' : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300')"
                   >
                     {{ mode === 'out' ? r.qty + ' Ktn Keluar' : r.fisik + ' / ' + r.target + ' Ktn' }}
                   </span>
@@ -257,8 +262,9 @@ export default {
                       <span v-if="mode === 'out'" class="text-amber-600 dark:text-amber-400">
                         {{ r.qty }} Ktn <span class="text-[10px] text-ink-400 font-normal">(Sisa {{ r.fisik }})</span>
                       </span>
-                      <span v-else class="text-indigo-600 dark:text-indigo-300">
+                      <span v-else :class="r.fisik > r.target ? 'text-rose-600 dark:text-rose-400' : 'text-indigo-600 dark:text-indigo-300'">
                         {{ r.fisik }} <span class="text-ink-400 font-normal">/ {{ r.target }} Ktn</span>
+                        <span v-if="r.fisik > r.target" class="ml-1 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px]">OVER</span>
                       </span>
                     </td>
                   </tr>

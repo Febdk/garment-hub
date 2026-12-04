@@ -1,6 +1,6 @@
 import { recordCartonIn } from "../../api.js";
 
-const { ref, watch } = Vue;
+const { ref, watch, computed } = Vue;
 
 export default {
   name: "CartonInModal",
@@ -15,7 +15,38 @@ export default {
     const notes = ref("");
     const verifyNote = ref("");
     const showVerifyForm = ref(false);
+    const showOverTargetConfirm = ref(false);
     const isSubmitting = ref(false);
+
+    const selectedColor = computed(() => {
+      if (!props.po || !props.po.colors || !selectedColorId.value) return null;
+      return (
+        props.po.colors.find((c) => c.id === selectedColorId.value) || null
+      );
+    });
+
+    const targetQty = computed(() =>
+      selectedColor.value ? Number(selectedColor.value.total_qty) || 0 : 0,
+    );
+    const currentFisik = computed(() =>
+      selectedColor.value ? Number(selectedColor.value.carton_qty) || 0 : 0,
+    );
+    const inputQtyNum = computed(() => {
+      const n = parseInt(quantity.value, 10);
+      return isNaN(n) || n < 0 ? 0 : n;
+    });
+    const projectedFisik = computed(
+      () => currentFisik.value + inputQtyNum.value,
+    );
+    const isProjectedOver = computed(
+      () =>
+        Boolean(selectedColor.value) &&
+        inputQtyNum.value > 0 &&
+        projectedFisik.value > targetQty.value,
+    );
+    const overAmount = computed(() =>
+      Math.max(0, projectedFisik.value - targetQty.value),
+    );
 
     // Reset form setiap kali modal dibuka
     watch(
@@ -26,6 +57,7 @@ export default {
           notes.value = "";
           verifyNote.value = "";
           showVerifyForm.value = false;
+          showOverTargetConfirm.value = false;
           // Auto-select jika warnanya cuma 1
           if (props.po && props.po.colors && props.po.colors.length === 1) {
             selectedColorId.value = props.po.colors[0].id;
@@ -48,27 +80,28 @@ export default {
       verifyNote.value = "";
     };
 
-    const handleSubmit = async () => {
-      if (!selectedColorId.value) {
-        alert("Pilih warna (Color) terlebih dahulu!");
-        return;
-      }
-      if (!quantity.value || quantity.value <= 0) {
-        alert("Jumlah karton harus diisi dan lebih dari 0!");
-        return;
-      }
-
+    const executeSubmit = async (sendRevisionAlert = false) => {
       isSubmitting.value = true;
       try {
+        const qtyVal = parseInt(quantity.value, 10);
         const payload = {
           po_id: props.po.id,
           color_id: selectedColorId.value,
-          quantity: parseInt(quantity.value),
+          quantity: qtyVal,
           notes: notes.value,
         };
 
         const res = await recordCartonIn(payload);
         if (res.ok) {
+          if (sendRevisionAlert) {
+            emit("request-qty-verify", {
+              po: props.po,
+              color_id: selectedColorId.value,
+              note: `Karton masuk melebihi target (Fisik ${projectedFisik.value} Ktn > Target ${targetQty.value} Ktn, Over +${overAmount.value} Ktn). Perlu revisi qty target.`,
+              silent: true,
+            });
+          }
+          showOverTargetConfirm.value = false;
           emit("success");
           emit("close");
         } else {
@@ -83,14 +116,40 @@ export default {
       }
     };
 
+    const handleSubmit = () => {
+      if (!selectedColorId.value) {
+        alert("Pilih warna (Color) terlebih dahulu!");
+        return;
+      }
+      if (!quantity.value || parseInt(quantity.value, 10) <= 0) {
+        alert("Jumlah karton harus diisi dan lebih dari 0!");
+        return;
+      }
+
+      if (projectedFisik.value > targetQty.value) {
+        showOverTargetConfirm.value = true;
+        return;
+      }
+
+      executeSubmit(false);
+    };
+
     return {
       selectedColorId,
       quantity,
       notes,
       verifyNote,
       showVerifyForm,
+      showOverTargetConfirm,
       isSubmitting,
+      selectedColor,
+      targetQty,
+      currentFisik,
+      projectedFisik,
+      isProjectedOver,
+      overAmount,
       handleSubmit,
+      executeSubmit,
       triggerQtyVerify,
     };
   },
@@ -135,9 +194,28 @@ export default {
             >
               <option value="" disabled>-- Pilih Warna --</option>
               <option v-for="c in po.colors" :key="c.id" :value="c.id">
-                COL: {{ c.color_code }} (Target: {{ c.total_qty }} Ktn)
+                COL: {{ c.color_code }} (Fisik: {{ c.carton_qty || 0 }} / Target: {{ c.total_qty }} Ktn)
               </option>
             </select>
+          </div>
+
+          <div
+            v-if="selectedColor"
+            class="p-3 rounded-xl border text-xs flex items-center justify-between gap-2"
+            :class="isProjectedOver || currentFisik > targetQty ? 'bg-red-950/40 border-red-500/60 text-red-200' : 'bg-gray-900/50 border-gray-700 text-gray-300'"
+          >
+            <div>
+              <span>Fisik: <b>{{ currentFisik }}</b> / Target: <b>{{ targetQty }}</b> Ktn</span>
+              <span v-if="isProjectedOver" class="block text-[11px] font-bold text-red-400 mt-0.5">
+                Setelah input: {{ projectedFisik }} Ktn (OVER +{{ overAmount }} Ktn)
+              </span>
+            </div>
+            <span
+              v-if="isProjectedOver || currentFisik > targetQty"
+              class="px-2 py-0.5 rounded bg-red-600 text-white font-mono font-bold text-[10px] shrink-0"
+            >
+              OVER
+            </span>
           </div>
 
           <div>
@@ -199,6 +277,66 @@ export default {
           <button @click="handleSubmit" :disabled="isSubmitting || !selectedColorId" class="min-h-[48px] px-4 py-2 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center disabled:opacity-50">
             Simpan
           </button>
+        </div>
+
+        <!-- Pop-up Konfirmasi Over-Target -->
+        <div
+          v-if="showOverTargetConfirm"
+          class="absolute inset-0 z-20 bg-gray-950/90 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div class="w-full bg-gray-900 border border-red-500/70 rounded-2xl p-4 space-y-3 shadow-2xl">
+            <div class="flex items-start gap-2.5">
+              <span class="w-9 h-9 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </span>
+              <div>
+                <h4 class="text-sm font-bold text-white">Qty Melebihi Target Karton!</h4>
+                <p class="text-[11px] text-red-300 font-mono mt-0.5">
+                  PO {{ po.po_number }} · Col {{ selectedColor?.color_code }}
+                </p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 text-center bg-gray-800/80 p-2.5 rounded-xl border border-gray-700 text-xs font-mono">
+              <div>
+                <p class="text-[10px] text-gray-400">Target</p>
+                <p class="font-bold text-white">{{ targetQty }}</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400">Total Jadi</p>
+                <p class="font-bold text-red-400">{{ projectedFisik }}</p>
+              </div>
+              <div>
+                <p class="text-[10px] text-gray-400">Selisih</p>
+                <p class="font-bold text-red-400">+{{ overAmount }}</p>
+              </div>
+            </div>
+
+            <p class="text-xs text-gray-300 leading-relaxed">
+              Qty melebihi target estimasi sehingga PO/warna ini <b>perlu direvisi</b>. Jika dilanjutkan, karton tetap tersimpan, posisi warna ditandai <b class="text-red-400">merah</b>, dan peringatan revisi dikirim ke Admin.
+            </p>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                @click="showOverTargetConfirm = false"
+                :disabled="isSubmitting"
+                class="min-h-[44px] px-3 py-2 bg-gray-700 hover:bg-gray-600 text-white text-xs font-bold rounded-xl transition"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                @click="executeSubmit(true)"
+                :disabled="isSubmitting"
+                class="min-h-[44px] px-3 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl transition disabled:opacity-50"
+              >
+                {{ isSubmitting ? 'Menyimpan...' : 'Tetap Simpan & Tandai' }}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>

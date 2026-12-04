@@ -276,17 +276,37 @@ export default {
               <div
                 v-for="color in po.colors"
                 :key="color.id"
-                class="bg-gray-800 p-3 rounded-lg border border-gray-700"
+                class="p-3 rounded-lg border transition"
+                :class="(Number(color.carton_qty) || 0) > (Number(color.total_qty) || 0)
+                  ? 'bg-red-950/35 border-red-500/80'
+                  : 'bg-gray-800 border-gray-700'"
               >
-                <div class="flex items-center justify-between text-xs mb-2">
-                  <span class="font-mono font-bold text-indigo-400 bg-indigo-900/50 px-2 py-0.5 rounded border border-indigo-700">COL: {{ color.color_code }}</span>
-                  <span class="text-[11px] font-mono text-gray-400">Target: <b class="text-white">{{ color.total_qty }}</b> Ktn</span>
+                <div class="flex items-center justify-between text-xs mb-2 gap-2">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      class="font-mono font-bold px-2 py-0.5 rounded border"
+                      :class="(Number(color.carton_qty) || 0) > (Number(color.total_qty) || 0)
+                        ? 'text-red-300 bg-red-900/60 border-red-600'
+                        : 'text-indigo-400 bg-indigo-900/50 border-indigo-700'"
+                    >
+                      COL: {{ color.color_code }}
+                    </span>
+                    <span
+                      v-if="(Number(color.carton_qty) || 0) > (Number(color.total_qty) || 0)"
+                      class="font-mono font-bold text-[10px] px-1.5 py-0.5 rounded bg-red-600 text-white"
+                    >
+                      OVER +{{ (Number(color.carton_qty) || 0) - (Number(color.total_qty) || 0) }}
+                    </span>
+                  </div>
+                  <span class="text-[11px] font-mono text-gray-400 shrink-0">Target: <b class="text-white">{{ color.total_qty }}</b> Ktn</span>
                 </div>
 
                 <div class="w-full bg-gray-700 h-1.5 rounded-full overflow-hidden mb-2">
                   <div
                     class="h-full rounded-full transition-all duration-500"
-                    :class="color.carton_qty >= color.total_qty ? 'bg-green-500' : 'bg-yellow-500'"
+                    :class="(Number(color.carton_qty) || 0) > (Number(color.total_qty) || 0)
+                      ? 'bg-red-500'
+                      : (color.carton_qty >= color.total_qty ? 'bg-green-500' : 'bg-yellow-500')"
                     :style="{ width: Math.min(100, Math.round(((color.carton_qty || 0) / (color.total_qty || 1)) * 100)) + '%' }"
                   ></div>
                 </div>
@@ -294,7 +314,15 @@ export default {
                 <div class="flex justify-between items-end">
                   <div class="text-[11px] text-gray-400 font-mono space-y-0.5">
                     <p>Rak: <b class="text-white font-bold">{{ color.rack_location || 'BELUM SET' }}</b></p>
-                    <p>Fisik: <b class="text-white font-bold">{{ color.carton_qty || 0 }} Ktn</b></p>
+                    <p>
+                      Fisik:
+                      <b
+                        class="font-bold"
+                        :class="(Number(color.carton_qty) || 0) > (Number(color.total_qty) || 0) ? 'text-red-400' : 'text-white'"
+                      >
+                        {{ color.carton_qty || 0 }} Ktn
+                      </b>
+                    </p>
                   </div>
                   <div class="flex items-center gap-2">
                     <button

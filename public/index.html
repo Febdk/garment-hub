@@ -171,24 +171,14 @@
             :critical-count="criticalPOs.length"
             :total-out-cartons="totalOutCartons"
             :shipped-today-count="shippedTodayCount"
-            @toggle-urgent="filterUrgentOnly = !filterUrgentOnly"
+            @toggle-urgent="handleUrgentCardClick"
             @open-summary="openCartonSummary"
           ></stats-cards>
         </div>
 
         <div class="workspace" :class="{ 'workspace--helper': !isAdmin }">
           <aside class="rail">
-            <div class="no-print">
-              <qty-verification-panel
-                :verifications="qtyVerifications"
-                :is-admin="isAdmin"
-                :active-tab="activeTab"
-                @open-po="openVerificationTarget"
-                @resolve="resolveQtyVerification"
-                @acknowledge="acknowledgeQtyVerification"
-              ></qty-verification-panel>
-            </div>
-            <div class="no-print">
+            <div class="hidden lg:block no-print">
               <critical-panel
                 :critical-pos="criticalPOs"
                 :filter-urgent-only="filterUrgentOnly"
@@ -237,6 +227,17 @@
                 @update:date-to="selectedDateToFilter = $event"
                 @reset="resetFilters"
               ></filter-toolbar>
+            </div>
+
+            <!-- Area Notifikasi Update Qty Karton (di bawah Filter) -->
+            <div class="no-print">
+              <qty-verification-panel
+                :verifications="qtyVerifications"
+                :is-admin="isAdmin"
+                :active-tab="activeTab"
+                @open-item="openQtyVerifyModal"
+                @acknowledge="acknowledgeQtyVerification"
+              ></qty-verification-panel>
             </div>
 
             <!-- TAB 1: HELPER WORKSPACE -->
@@ -424,6 +425,29 @@
         @switch-mode="cartonSummaryMode = $event"
         @open-po="openPoFromSummary"
       ></carton-summary-modal>
+
+      <critical-modal
+        :show="showCriticalModal"
+        :critical-pos="criticalPOs"
+        :filter-urgent-only="filterUrgentOnly"
+        @close="showCriticalModal = false"
+        @toggle-urgent="filterUrgentOnly = !filterUrgentOnly"
+        @open-drawer="openCriticalDrawerFromModal"
+      ></critical-modal>
+
+      <qty-verification-modal
+        :show="showQtyVerifyModal"
+        :item="selectedQtyVerifyItem"
+        :po="selectedQtyVerifyPO"
+        :is-admin="isAdmin"
+        :active-tab="activeTab"
+        @close="showQtyVerifyModal = false"
+        @acknowledge="acknowledgeQtyVerification"
+        @resolve="resolveQtyVerification"
+        @save-final-qty="saveFinalQtyFromVerify"
+        @open-detail="openDetailFromVerifyModal"
+        @open-edit="openEditFromVerifyModal"
+      ></qty-verification-modal>
       <!-- =========================================== -->
 
       <!-- MODAL LOGIN & USER MANAGEMENT -->

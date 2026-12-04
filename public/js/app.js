@@ -27,6 +27,8 @@ import PoDetailDrawer from "./components/modals/PoDetailDrawer.js";
 import CartonInModal from "./components/modals/CartonInModal.js";
 import CartonOutModal from "./components/modals/CartonOutModal.js";
 import CartonSummaryModal from "./components/modals/CartonSummaryModal.js";
+import CriticalModal from "./components/modals/CriticalModal.js";
+import QtyVerificationModal from "./components/modals/QtyVerificationModal.js";
 
 // --- KOMPONEN BULK UPLOAD PO ---
 import BulkUploadModal from "./components/modals/BulkUploadModal.js";
@@ -54,6 +56,8 @@ const app = createApp({
     CartonInModal,
     CartonOutModal,
     CartonSummaryModal,
+    CriticalModal,
+    QtyVerificationModal,
     // --- REGISTER BULK UPLOAD PO ---
     BulkUploadModal,
   },
@@ -128,6 +132,9 @@ const app = createApp({
     const showCartonOutModal = ref(false);
     const showCartonSummaryModal = ref(false);
     const cartonSummaryMode = ref("in");
+    const showCriticalModal = ref(false);
+    const showQtyVerifyModal = ref(false);
+    const selectedQtyVerifyItem = ref(null);
     const selectedPO = ref(null); // Menyimpan data PO yang sedang diklik untuk Drawer
 
     const activePO = ref({});
@@ -156,6 +163,19 @@ const app = createApp({
 
     const openPoFromSummary = (po) => {
       showCartonSummaryModal.value = false;
+      openPoDrawer(po);
+    };
+
+    const handleUrgentCardClick = () => {
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        showCriticalModal.value = true;
+      } else {
+        filterUrgentOnly.value = !filterUrgentOnly.value;
+      }
+    };
+
+    const openCriticalDrawerFromModal = (po) => {
+      showCriticalModal.value = false;
       openPoDrawer(po);
     };
 
@@ -567,7 +587,97 @@ const app = createApp({
     };
 
     // --- VERIFIKASI QTY TARGET (Helper -> Admin -> Helper) ---
-    const submitQtyVerificationRequest = async ({ po, color_id, note }) => {
+    const selectedQtyVerifyPO = computed(() => {
+      if (!selectedQtyVerifyItem.value) return null;
+      return (
+        items.value.find((p) => p.id === selectedQtyVerifyItem.value.po_id) ||
+        null
+      );
+    });
+
+    const openQtyVerifyModal = (item) => {
+      if (!item) return;
+      selectedQtyVerifyItem.value = item;
+      showQtyVerifyModal.value = true;
+    };
+
+    const openDetailFromVerifyModal = (po) => {
+      if (!po) return;
+      openPoDrawer(po);
+    };
+
+    const openEditFromVerifyModal = (po) => {
+      if (!po) return;
+      openVerificationTarget({ po_id: po.id, po_number: po.po_number });
+    };
+
+    const saveFinalQtyFromVerify = async ({
+      item,
+      po,
+      colorCode,
+      newQty,
+      note,
+    }) => {
+      if (!po) return;
+      try {
+        const updatedColors = (po.colors || []).map((c) => {
+          const match = colorCode
+            ? String(c.color_code || "").trim().toLowerCase() ===
+              String(colorCode).trim().toLowerCase()
+            : (po.colors || []).length === 1;
+          return {
+            ...c,
+            total_qty: match ? newQty : c.total_qty,
+          };
+        });
+
+        const payload = {
+          buyer: po.buyer,
+          po_number: po.po_number,
+          style_code: po.style_code,
+          ex_fty_date: po.ex_fty_date ? po.ex_fty_date.split("T")[0] : "",
+          revised_ex_fty_date: po.revised_ex_fty_date
+            ? po.revised_ex_fty_date.split("T")[0]
+            : null,
+          shipment_note: po.shipment_note || null,
+          status: po.status || "Pending",
+          buyer_logo: po.buyer_logo || null,
+          inspection_internal_by: po.inspection_internal_by || null,
+          inspection_internal_at: po.inspection_internal_at || null,
+          inspection_external_by: po.inspection_external_by || null,
+          inspection_external_at: po.inspection_external_at || null,
+          colors: updatedColors,
+        };
+
+        const res = await api.updatePO(po.id, payload);
+        if (res.ok) {
+          if (item && item.id) {
+            await api
+              .resolveQtyVerification(item.id, {
+                target_qty_after: newQty,
+                resolution_note: note,
+              })
+              .catch(() => {});
+          }
+          showQtyVerifyModal.value = false;
+          message.value = `Qty target final PO ${po.po_number} berhasil diperbarui menjadi ${newQty} Ktn!`;
+          fetchData();
+          setTimeout(() => (message.value = ""), 4000);
+        } else {
+          const err = await res.json().catch(() => ({}));
+          alert("Gagal menyimpan qty final: " + (err.error || "Kesalahan server"));
+        }
+      } catch (e) {
+        alert("Gagal terhubung ke server.");
+      }
+    };
+
+    const submitQtyVerificationRequest = async ({
+      po,
+      color_id,
+      note,
+      silent = false,
+    }) => {
       if (!po || !po.id) return;
       try {
         const res = await api.requestQtyVerification({
@@ -577,16 +687,17 @@ const app = createApp({
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok) {
-          message.value =
-            data.message ||
-            `Permintaan verifikasi qty PO ${po.po_number} berhasil dikirim ke Admin.`;
+          message.value = silent
+            ? `Karton masuk disimpan & peringatan revisi qty PO ${po.po_number} dikirim ke Admin.`
+            : data.message ||
+              `Permintaan verifikasi qty PO ${po.po_number} berhasil dikirim ke Admin.`;
           fetchData();
-          setTimeout(() => (message.value = ""), 4000);
-        } else {
+          setTimeout(() => (message.value = ""), 4500);
+        } else if (!silent) {
           alert("Gagal mengirim verifikasi: " + (data.error || "Terjadi kesalahan"));
         }
       } catch (e) {
-        alert("Gagal terhubung ke server.");
+        if (!silent) alert("Gagal terhubung ke server.");
       }
     };
 
@@ -1628,12 +1739,22 @@ const app = createApp({
       showCartonOutModal,
       showCartonSummaryModal,
       cartonSummaryMode,
+      showCriticalModal,
+      showQtyVerifyModal,
+      selectedQtyVerifyItem,
+      selectedQtyVerifyPO,
       selectedPO,
       openPoDrawer,
       openCartonInModal,
       openCartonOutModal,
       openCartonSummary,
       openPoFromSummary,
+      handleUrgentCardClick,
+      openCriticalDrawerFromModal,
+      openQtyVerifyModal,
+      openDetailFromVerifyModal,
+      openEditFromVerifyModal,
+      saveFinalQtyFromVerify,
       fetchData, // Diekspos agar bisa di-call dari modal sukses
 
       logout,

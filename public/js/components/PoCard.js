@@ -27,6 +27,14 @@ export default {
       return null;
     });
 
+    const overTargetCount = computed(() => {
+      if (!props.po?.colors) return 0;
+      return props.po.colors.reduce((sum, c) => {
+        const diff = (Number(c.carton_qty) || 0) - (Number(c.total_qty) || 0);
+        return diff > 0 ? sum + diff : sum;
+      }, 0);
+    });
+
     const getGlobalRack = (po) => {
       if (!po.colors || po.colors.length === 0) return "BELUM SET";
       const racks = po.colors
@@ -38,12 +46,12 @@ export default {
       return [...new Set(racks)].join(", ");
     };
 
-    return { getBuyerBadgeClass, getStatusBadge, isUrgentPO, getGlobalRack, formatDateOnly, poQtyBadge };
+    return { getBuyerBadgeClass, getStatusBadge, isUrgentPO, getGlobalRack, formatDateOnly, poQtyBadge, overTargetCount };
   },
   template: `
     <article
       class="po-card"
-      :class="{ 'po-card--urgent': isUrgentPO(po) }"
+      :class="{ 'po-card--urgent': isUrgentPO(po), 'po-card--over': overTargetCount > 0 }"
       @click="$emit('open-drawer', po)"
       @keydown.enter="$emit('open-drawer', po)"
       @keydown.space.prevent="$emit('open-drawer', po)"
@@ -56,6 +64,12 @@ export default {
           <div class="po-card__buyer-line">
             <img v-if="po.buyer_logo" :src="po.buyer_logo" :alt="po.buyer" class="po-card__logo" @error="$event.target.style.display='none'" />
             <span :class="getBuyerBadgeClass(po.buyer)" class="text-[10px] font-mono font-bold">{{ po.buyer }}</span>
+            <span
+              v-if="overTargetCount > 0"
+              class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-600 text-white"
+            >
+              OVER +{{ overTargetCount }}
+            </span>
             <span
               v-if="poQtyBadge"
               class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold"

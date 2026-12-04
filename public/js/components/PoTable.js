@@ -212,9 +212,32 @@ export default {
                 </td>
 
                 <td data-label="Warna &amp; rak" class="p-2.5 space-y-1 font-mono">
-                  <div v-for="c in po.colors" :key="c.id" class="text-[11px] py-0.5">
-                    <span class="font-bold text-ink-800 dark:text-ink-200">Col {{ c.color_code }}</span>:
-                    <span class="font-semibold text-ink-600 dark:text-ink-300">{{ c.total_qty }} Ktn</span>
+                  <div
+                    v-for="c in po.colors"
+                    :key="c.id"
+                    class="text-[11px] py-0.5"
+                    :class="(Number(c.carton_qty) || 0) > (Number(c.total_qty) || 0)
+                      ? 'bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700 rounded-lg px-2 py-1 text-rose-700 dark:text-rose-300'
+                      : ''"
+                  >
+                    <span
+                      class="font-bold"
+                      :class="(Number(c.carton_qty) || 0) > (Number(c.total_qty) || 0) ? 'text-rose-700 dark:text-rose-300' : 'text-ink-800 dark:text-ink-200'"
+                    >
+                      Col {{ c.color_code }}
+                    </span>:
+                    <span
+                      class="font-semibold"
+                      :class="(Number(c.carton_qty) || 0) > (Number(c.total_qty) || 0) ? 'text-rose-700 dark:text-rose-300' : 'text-ink-600 dark:text-ink-300'"
+                    >
+                      {{ c.total_qty }} Ktn
+                    </span>
+                    <span
+                      v-if="(Number(c.carton_qty) || 0) > (Number(c.total_qty) || 0)"
+                      class="block text-[10px] font-bold text-rose-600 dark:text-rose-400"
+                    >
+                      Fisik {{ c.carton_qty || 0 }} (OVER +{{ (Number(c.carton_qty) || 0) - (Number(c.total_qty) || 0) }})
+                    </span>
                     <span class="text-stamp-600 dark:text-stamp-400 text-[10px] block">Rak: {{ c.rack_location || 'BELUM SET' }}</span>
                   </div>
                 </td>

@@ -1360,6 +1360,10 @@ html.dark .subtab--success.is-active { background: #123a32; color: #6ee7b7; }
   box-shadow: 0 12px 30px rgba(15, 23, 42, 0.1);
 }
 .po-card--urgent { border-inline-start: 4px solid #f43f5e; }
+.po-card--over {
+  border-color: rgba(225, 29, 72, 0.55) !important;
+  border-inline-start: 4px solid #e11d48 !important;
+}
 .po-card__top {
   display: flex;
   align-items: flex-start;
