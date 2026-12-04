@@ -176,9 +176,15 @@
           ></stats-cards>
         </div>
 
-        <div class="workspace" :class="{ 'workspace--helper': !isAdmin }">
-          <aside class="rail">
-            <div class="hidden lg:block no-print">
+        <div
+          class="workspace"
+          :class="{
+            'workspace--helper': !isAdmin,
+            'workspace--single': activeTab !== 'admin' && criticalPOs.length === 0,
+          }"
+        >
+          <aside class="rail" v-if="activeTab === 'admin' || criticalPOs.length > 0">
+            <div v-if="criticalPOs.length > 0" class="hidden lg:block no-print">
               <critical-panel
                 :critical-pos="criticalPOs"
                 :filter-urgent-only="filterUrgentOnly"

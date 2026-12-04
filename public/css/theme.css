@@ -521,6 +521,12 @@ html.dark .pager-btn.pager-active {
     gap: 2rem;
     align-items: start;
   }
+  html body .workspace.workspace--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html body .workspace.workspace--single > .rail {
+    display: none;
+  }
   html body .rail {
     position: sticky;
     top: calc(var(--hdr-h, 90px) + 20px);
