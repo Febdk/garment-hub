@@ -158,6 +158,13 @@ export const voidCartonMovement = (id, payload = {}) =>
     body: JSON.stringify(payload),
   });
 
+export const transferCartons = (payload) =>
+  authFetch("/api/cartons/transfer", {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+
 export const getCartonLedger = (params = {}) => {
   const qs = new URLSearchParams(
     Object.entries(params).filter(([, v]) => v !== undefined && v !== ""),

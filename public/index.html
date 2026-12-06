@@ -405,6 +405,7 @@
         @confirm-shipment="confirmDoneShipment"
         @request-qty-verify="submitQtyVerificationRequest"
         @acknowledge-qty="acknowledgeQtyVerification"
+        @transfer-carton="openCartonTransferModal"
         @movements-updated="fetchData"
       ></po-detail-drawer>
 
@@ -422,6 +423,19 @@
         @close="showCartonOutModal = false"
         @success="fetchData"
       ></carton-out-modal>
+
+      <carton-transfer-modal
+        :show="showCartonTransferModal"
+        :po="selectedPO"
+        :pos="items"
+        @close="showCartonTransferModal = false"
+        @success="
+          (msg) => {
+            message = msg;
+            fetchData();
+          }
+        "
+      ></carton-transfer-modal>
 
       <carton-summary-modal
         :show="showCartonSummaryModal"

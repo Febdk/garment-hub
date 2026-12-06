@@ -30,6 +30,7 @@ export default {
     "confirm-shipment",
     "request-qty-verify",
     "acknowledge-qty",
+    "transfer-carton",
     "movements-updated",
   ],
   setup(props, { emit }) {
@@ -371,6 +372,22 @@ export default {
                 - Keluar ke PA3
               </button>
             </div>
+
+            <!-- Koreksi: pindahkan karton yang salah masuk PO (Admin) -->
+            <button
+              v-if="isAdmin"
+              type="button"
+              @click="$emit('transfer-carton', po)"
+              class="w-full mt-2.5 min-h-[44px] bg-indigo-600/20 hover:bg-indigo-600 border border-indigo-500/50 text-indigo-300 hover:text-white font-bold rounded-xl text-sm transition-all flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-3-3m3 3l-3 3M16 17H4m0 0l3 3m-3-3l3-3" />
+              </svg>
+              <span>Pindah Karton Salah PO</span>
+            </button>
+            <p v-if="isAdmin" class="text-[10px] text-gray-500 mt-1.5 leading-snug">
+              Untuk karton yang salah masuk PO ini — dipindah ke PO/warna yang benar tanpa mengubah data manual.
+            </p>
           </div>
 
           <!-- 3. Breakdown Warna & Setting Rak -->

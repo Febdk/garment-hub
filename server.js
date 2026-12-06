@@ -1324,6 +1324,145 @@ async function applyMovementEffect(conn, mv, direction, qty) {
   }
 }
 
+// 4B. Pindahkan Karton Salah PO ke PO/Warna yang Benar (Admin Only)
+// Kasus: dalam satu rak ada 1-2 karton milik PO lain yang salah tercatat.
+app.post(
+  "/api/cartons/transfer",
+  authenticateToken,
+  authorizeRole("Admin", "admin"),
+  async (req, res) => {
+    const {
+      from_color_id,
+      to_color_id,
+      quantity,
+      notes,
+      rack_location,
+    } = req.body || {};
+    const qty = parseInt(quantity, 10);
+
+    if (!from_color_id || !to_color_id) {
+      return res
+        .status(400)
+        .json({ error: "Warna asal dan warna tujuan wajib dipilih." });
+    }
+    if (String(from_color_id) === String(to_color_id)) {
+      return res
+        .status(400)
+        .json({ error: "Warna asal dan tujuan tidak boleh sama." });
+    }
+    if (!qty || qty <= 0) {
+      return res.status(400).json({ error: "Qty pindah harus lebih dari 0." });
+    }
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [colorRows] = await conn.query(
+        `SELECT pc.id, pc.po_id, pc.color_code, pc.carton_qty, pc.rack_location,
+                po.po_number
+         FROM po_colors pc
+         INNER JOIN purchase_orders po ON po.id = pc.po_id
+         WHERE pc.id IN (?, ?) FOR UPDATE`,
+        [from_color_id, to_color_id],
+      );
+
+      const fromColor = colorRows.find(
+        (c) => String(c.id) === String(from_color_id),
+      );
+      const toColor = colorRows.find((c) => String(c.id) === String(to_color_id));
+
+      if (!fromColor || !toColor) {
+        await conn.rollback();
+        return res.status(404).json({ error: "Data warna tidak ditemukan." });
+      }
+      if (Number(fromColor.carton_qty) < qty) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: `Fisik warna ${fromColor.color_code} hanya ${fromColor.carton_qty} karton, tidak cukup untuk dipindah ${qty}.`,
+        });
+      }
+
+      // 1. Kurangi fisik warna asal, tambah ke warna tujuan
+      await conn.query(
+        "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty - ?) WHERE id = ?",
+        [qty, fromColor.id],
+      );
+      await conn.query(
+        "UPDATE po_colors SET carton_qty = carton_qty + ? WHERE id = ?",
+        [qty, toColor.id],
+      );
+
+      // 2. Sinkronkan akumulasi karton masuk PO asal & tujuan
+      await conn.query(
+        "UPDATE purchase_orders SET qty_in = GREATEST(0, qty_in - ?) WHERE id = ?",
+        [qty, fromColor.po_id],
+      );
+      await conn.query(
+        "UPDATE purchase_orders SET qty_in = qty_in + ? WHERE id = ?",
+        [qty, toColor.po_id],
+      );
+
+      // 3. Kalau warna tujuan belum punya rak, isi dari rak asal / input manual
+      const rack = clean(rack_location) || fromColor.rack_location || "";
+      if (rack && !toColor.rack_location) {
+        await conn.query("UPDATE po_colors SET rack_location = ? WHERE id = ?", [
+          rack,
+          toColor.id,
+        ]);
+      }
+
+      // 4. Catat mutasi keluar di PO asal & masuk di PO tujuan
+      const noteText =
+        clean(notes) ||
+        `Pindah karton salah PO: ${fromColor.po_number} (COL ${fromColor.color_code}) -> ${toColor.po_number} (COL ${toColor.color_code})`;
+
+      await conn.query(
+        "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by, color_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+          fromColor.po_id,
+          "OUT",
+          qty,
+          "Koreksi Pindah PO",
+          noteText,
+          req.user.id || null,
+          fromColor.id,
+        ],
+      );
+      await conn.query(
+        "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by, color_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+          toColor.po_id,
+          "IN",
+          qty,
+          "Koreksi Pindah PO",
+          noteText,
+          req.user.id || null,
+          toColor.id,
+        ],
+      );
+
+      await conn.commit();
+
+      await recordLog(
+        req.user.username,
+        "CARTON_TRANSFER",
+        `Pindah ${qty} karton dari ${fromColor.po_number} COL ${fromColor.color_code} ke ${toColor.po_number} COL ${toColor.color_code}`,
+      );
+
+      res.json({
+        success: true,
+        message: `${qty} karton dipindahkan dari ${fromColor.po_number} (COL ${fromColor.color_code}) ke ${toColor.po_number} (COL ${toColor.color_code}).`,
+      });
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      sendServerError(res, err, "POST /api/cartons/transfer");
+    } finally {
+      conn.release();
+    }
+  },
+);
+
 // 4. Koreksi Qty / Keterangan Mutasi Karton (Admin Only)
 app.put(
   "/api/cartons/:id",

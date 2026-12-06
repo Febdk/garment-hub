@@ -29,6 +29,7 @@ import CartonOutModal from "./components/modals/CartonOutModal.js";
 import CartonSummaryModal from "./components/modals/CartonSummaryModal.js";
 import CriticalModal from "./components/modals/CriticalModal.js";
 import QtyVerificationModal from "./components/modals/QtyVerificationModal.js";
+import CartonTransferModal from "./components/modals/CartonTransferModal.js";
 
 // --- KOMPONEN BULK UPLOAD PO ---
 import BulkUploadModal from "./components/modals/BulkUploadModal.js";
@@ -58,6 +59,7 @@ const app = createApp({
     CartonSummaryModal,
     CriticalModal,
     QtyVerificationModal,
+    CartonTransferModal,
     // --- REGISTER BULK UPLOAD PO ---
     BulkUploadModal,
   },
@@ -134,6 +136,7 @@ const app = createApp({
     const cartonSummaryMode = ref("in");
     const showCriticalModal = ref(false);
     const showQtyVerifyModal = ref(false);
+    const showCartonTransferModal = ref(false);
     const selectedQtyVerifyItem = ref(null);
     const selectedPO = ref(null); // Menyimpan data PO yang sedang diklik untuk Drawer
 
@@ -159,6 +162,11 @@ const app = createApp({
     const openCartonSummary = (mode = "in") => {
       cartonSummaryMode.value = mode;
       showCartonSummaryModal.value = true;
+    };
+
+    const openCartonTransferModal = (po) => {
+      selectedPO.value = po;
+      showCartonTransferModal.value = true;
     };
 
     const openPoFromSummary = (po) => {
@@ -1026,8 +1034,9 @@ const app = createApp({
 
       const pctRealisasi =
         totalKartonTarget > 0
-          ? ((totalKartonMasuk / totalKartonTarget) * 100).toFixed(1)
+          ? ((totalKartonFisik / totalKartonTarget) * 100).toFixed(1)
           : "0.0";
+      const pctFisik = pctRealisasi;
 
       const statusCount = {};
       pos.forEach((po) => {
@@ -1062,40 +1071,19 @@ const app = createApp({
           !["Shipped", "Archived"].includes(po.status);
 
         const rowBg = idx % 2 === 0 ? "#ffffff" : "#f8fafc";
-        const qtyIn = Number(po.qty_in) || 0;
-        const qtyOut = Number(po.qty_out) || 0;
 
-        // Kolom Karton Masuk (data karton masuk terinput dari detail PO)
-        const cellKtnMasuk = `
-          <td rowspan="${rowspan}" style="text-align:center;vertical-align:middle;background:${rowBg};border:1px solid #cbd5e1;">
-            <div style="font-size:12px;font-weight:800;font-family:Consolas, monospace;color:#047857">
-              ${qtyIn.toLocaleString("id-ID")}
-            </div>
-            <div style="font-size:8px;color:#64748b;text-transform:uppercase;letter-spacing:0.3px">Ktn Masuk</div>
-            ${qtyOut > 0 ? `<div style="font-size:8px;color:#be123c;font-weight:700;margin-top:2px">Keluar: ${qtyOut.toLocaleString("id-ID")}</div>` : ""}
-          </td>
-        `;
+        // Gaya & teks persentase realisasi fisik terhadap target karton
+        const pctStyle = (fisik, target) => {
+          if (!target) return "color:#94a3b8";
+          const ratio = fisik / target;
+          if (ratio > 1) return "color:#be123c";
+          if (ratio >= 1) return "color:#047857";
+          if (ratio >= 0.5) return "color:#b45309";
+          return "color:#64748b";
+        };
 
-        // Kolom Karton Keluar (mutasi PA4 -> PA3)
-        const cellKtnKeluar = `
-          <td rowspan="${rowspan}" style="text-align:center;vertical-align:middle;background:${rowBg};border:1px solid #cbd5e1;">
-            <div style="font-size:12px;font-weight:800;font-family:Consolas, monospace;color:${qtyOut > 0 ? "#be123c" : "#94a3b8"}">
-              ${qtyOut.toLocaleString("id-ID")}
-            </div>
-            <div style="font-size:8px;color:#64748b;text-transform:uppercase;letter-spacing:0.3px">Ke PA3</div>
-          </td>
-        `;
-
-        // Kolom Sisa Sistem = Masuk - Keluar
-        const sisaSistem = Math.max(0, qtyIn - qtyOut);
-        const cellSisa = `
-          <td rowspan="${rowspan}" style="text-align:center;vertical-align:middle;background:${rowBg};border:1px solid #cbd5e1;">
-            <div style="font-size:12px;font-weight:800;font-family:Consolas, monospace;color:#0f2744">
-              ${sisaSistem.toLocaleString("id-ID")}
-            </div>
-            <div style="font-size:8px;color:#64748b;text-transform:uppercase;letter-spacing:0.3px">Sisa Sistem</div>
-          </td>
-        `;
+        const pctText = (fisik, target) =>
+          target > 0 ? `${Math.round((fisik / target) * 100)}%` : "-";
 
         if (colors.length === 0) {
           rows += `
@@ -1111,10 +1099,7 @@ const app = createApp({
               </td>
               <td style="text-align:center;color:#94a3b8;border:1px solid #cbd5e1">-</td>
               <td style="text-align:right;font-weight:700;font-family:Consolas, monospace;font-size:11px;border:1px solid #cbd5e1">${(po.total_qty || 0).toLocaleString("id-ID")}</td>
-              ${cellKtnMasuk}
-              ${cellKtnKeluar}
-              ${cellSisa}
-              <td style="text-align:right;font-weight:700;font-family:Consolas, monospace;font-size:11px;color:#64748b;border:1px solid #cbd5e1">-</td>
+              <td style="text-align:center;color:#94a3b8;border:1px solid #cbd5e1">-</td>
               <td style="text-align:center;color:#94a3b8;border:1px solid #cbd5e1">-</td>
               <td style="text-align:center;border:1px solid #cbd5e1">
                 <span style="${statusBadgeStyle(po.status)};padding:3px 8px;border-radius:6px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:0.3px;display:inline-block">${po.status || "-"}</span>
@@ -1145,10 +1130,10 @@ const app = createApp({
                 }
                 <td style="font-family:Consolas, monospace;font-size:10px;font-weight:700;text-align:center;color:#0f2744;border:1px solid #cbd5e1">${c.color_code || "-"}</td>
                 <td style="text-align:right;font-weight:700;font-family:Consolas, monospace;font-size:11px;color:#0f2744;border:1px solid #cbd5e1">${targetColorQty.toLocaleString("id-ID")}</td>
-                ${isFirst ? cellKtnMasuk : ""}
-                ${isFirst ? cellKtnKeluar : ""}
-                ${isFirst ? cellSisa : ""}
-                <td style="text-align:right;font-weight:700;font-family:Consolas, monospace;font-size:11px;color:#0f2744;border:1px solid #cbd5e1">${fisikColorQty.toLocaleString("id-ID")}</td>
+                <td style="text-align:right;font-weight:700;font-family:Consolas, monospace;font-size:11px;color:#0f2744;border:1px solid #cbd5e1">
+                  ${fisikColorQty.toLocaleString("id-ID")}
+                  <span style="font-size:8px;font-weight:800;margin-left:3px;${pctStyle(fisikColorQty, targetColorQty)}">${pctText(fisikColorQty, targetColorQty)}</span>
+                </td>
                 <td style="text-align:center;font-family:Consolas, monospace;font-size:10px;font-weight:700;border:1px solid #cbd5e1;color:${isRackSet ? "#0f2744" : "#be123c"}">
                   ${isRackSet ? rackLoc : '<span style="background:#fff1f2;color:#be123c;padding:1px 5px;border-radius:4px;border:1px solid #fecdd3">BELUM SET</span>'}
                 </td>
@@ -1173,98 +1158,6 @@ const app = createApp({
             </span>`,
         )
         .join("");
-
-      // ── Buku Mutasi Karton (Audit Fisik vs Sistem) ──
-      let ledgerRowsHtml = "";
-      let totalLedgerIn = 0;
-      let totalLedgerOut = 0;
-      let ledgerCount = 0;
-      try {
-        const ledgerRes = await api.getCartonLedger({});
-        if (ledgerRes.ok) {
-          const ledger = await ledgerRes.json();
-          const poIds = new Set(pos.map((p) => p.id));
-          const filtered = ledger.filter((l) => poIds.has(l.po_id));
-          ledgerCount = filtered.length;
-
-          filtered.forEach((l, i) => {
-            const isVoid = Boolean(l.voided_at);
-            if (!isVoid) {
-              if (l.type === "IN") totalLedgerIn += Number(l.quantity) || 0;
-              else totalLedgerOut += Number(l.quantity) || 0;
-            }
-            const dt = l.recorded_at
-              ? new Date(l.recorded_at).toLocaleString("id-ID", {
-                  day: "2-digit",
-                  month: "2-digit",
-                  year: "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "-";
-            const zebra = i % 2 === 0 ? "#ffffff" : "#f8fafc";
-            ledgerRowsHtml += `
-              <tr style="background:${isVoid ? "#fef2f2" : zebra};${isVoid ? "text-decoration:line-through;color:#94a3b8;" : ""}">
-                <td style="text-align:center;border:1px solid #cbd5e1;color:#64748b">${i + 1}</td>
-                <td style="border:1px solid #cbd5e1;font-family:Consolas, monospace;font-size:9px">${dt}</td>
-                <td style="border:1px solid #cbd5e1;font-weight:700;font-size:9px">${l.po_number || "-"}</td>
-                <td style="border:1px solid #cbd5e1;font-size:9px">${l.buyer || "-"}</td>
-                <td style="border:1px solid #cbd5e1;text-align:center;font-family:Consolas, monospace;font-size:9px">${l.color_code || "-"}</td>
-                <td style="border:1px solid #cbd5e1;text-align:center;font-weight:800;font-size:9px;color:${l.type === "IN" ? "#047857" : "#be123c"}">${l.type}</td>
-                <td style="border:1px solid #cbd5e1;text-align:center;font-family:Consolas, monospace;font-weight:700;font-size:9px">${Number(l.quantity).toLocaleString("id-ID")}</td>
-                <td style="border:1px solid #cbd5e1;font-size:9px">${l.reason || "-"}</td>
-                <td style="border:1px solid #cbd5e1;font-size:9px">${l.recorded_by_name || "-"}</td>
-                <td style="border:1px solid #cbd5e1;font-size:9px">${isVoid ? `<span style="color:#be123c;font-weight:800;text-decoration:none;display:inline-block">DIBATALKAN</span><br>${l.void_reason || ""}` : (l.notes || "-")}</td>
-              </tr>`;
-          });
-        }
-      } catch (e) {
-        console.error("Gagal mengambil buku mutasi karton:", e);
-      }
-
-      const ledgerSection = `
-  <!-- ── 4B. BUKU MUTASI KARTON (AUDIT) ── -->
-  <div style="page-break-before:always;margin-top:6px">
-    <div class="report-header" style="text-align:left;margin-bottom:6px">
-      <div class="report-title" style="font-size:11.5px">LAMPIRAN — BUKU MUTASI KARTON</div>
-      <div class="report-subtitle" style="text-align:left">
-        Setiap baris mencatat 1 transaksi karton masuk/keluar. Baris bertanda DIBATALKAN sudah dinetralkan dan tidak dihitung dalam total.
-      </div>
-    </div>
-
-    <div class="summary-box" style="padding:6px 12px">
-      <div class="metric-group">
-        <div class="metric-item"><div class="val">${ledgerCount}</div><div class="lbl">Total Transaksi</div></div>
-        <div class="metric-sep"></div>
-        <div class="metric-item"><div class="val green">${totalLedgerIn.toLocaleString("id-ID")}</div><div class="lbl">Ktn Masuk</div></div>
-        <div class="metric-sep"></div>
-        <div class="metric-item"><div class="val red">${totalLedgerOut.toLocaleString("id-ID")}</div><div class="lbl">Ktn Keluar</div></div>
-        <div class="metric-sep"></div>
-        <div class="metric-item"><div class="val">${Math.max(0, totalLedgerIn - totalLedgerOut).toLocaleString("id-ID")}</div><div class="lbl">Sisa Sistem</div></div>
-      </div>
-    </div>
-
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th style="width:24px" class="center">No</th>
-          <th style="width:86px">Waktu</th>
-          <th style="width:80px">No. PO</th>
-          <th style="width:88px">Buyer</th>
-          <th style="width:44px" class="center">Warna</th>
-          <th style="width:40px" class="center">Tipe</th>
-          <th style="width:44px" class="center">Qty</th>
-          <th style="width:95px">Alasan</th>
-          <th style="width:70px">Operator</th>
-          <th>Catatan / Status Koreksi</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${ledgerRowsHtml || `<tr><td colspan="10" style="text-align:center;padding:14px;color:#64748b">Belum ada transaksi karton pada PO yang ditampilkan.</td></tr>`}
-      </tbody>
-    </table>
-  </div>
-`;
 
       // ── Template HTML Dokumen Standar Laporan PT ──
       const html = `<!DOCTYPE html>
@@ -1542,7 +1435,7 @@ const app = createApp({
   <!-- ── 2. JUDUL LAPORAN ── -->
   <div class="report-header">
     <div class="report-title">${reportTitle}</div>
-    <div class="report-subtitle">Rekapitulasi Fisik Karton, Mutasi Masuk/Keluar &amp; Status Kesiapan Pengiriman</div>
+    <div class="report-subtitle">Rekapitulasi Fisik Karton di Rak, Realisasi terhadap Target &amp; Status Kesiapan Pengiriman</div>
   </div>
 
   <!-- ── 3. EXECUTIVE SUMMARY METRICS ── -->
@@ -1559,18 +1452,13 @@ const app = createApp({
       </div>
       <div class="metric-sep"></div>
       <div class="metric-item">
-        <div class="val green">${totalKartonMasuk.toLocaleString("id-ID")}</div>
-        <div class="lbl">Karton Masuk (${pctRealisasi}%)</div>
+        <div class="val ${totalKartonTarget > 0 && totalKartonFisik > totalKartonTarget ? "red" : ""}">${totalKartonFisik.toLocaleString("id-ID")}</div>
+        <div class="lbl">Fisik di Rak (${pctFisik}%)</div>
       </div>
       <div class="metric-sep"></div>
       <div class="metric-item">
         <div class="val red">${totalKartonKeluar.toLocaleString("id-ID")}</div>
         <div class="lbl">Karton Keluar</div>
-      </div>
-      <div class="metric-sep"></div>
-      <div class="metric-item">
-        <div class="val">${totalKartonFisik.toLocaleString("id-ID")}</div>
-        <div class="lbl">Fisik di Rak</div>
       </div>
     </div>
 
@@ -1584,18 +1472,15 @@ const app = createApp({
     <thead>
       <tr>
         <th style="width:26px" class="center">No</th>
-        <th style="width:88px">Buyer</th>
-        <th style="width:88px">No. PO</th>
-        <th style="width:78px">Style Code</th>
-        <th style="width:78px" class="center">Ex-Fty / Shipment</th>
-        <th style="width:58px" class="center">Warna</th>
-        <th style="width:60px" class="right">Target Ktn</th>
-        <th style="width:62px" class="center">Ktn Masuk</th>
-        <th style="width:58px" class="center">Ktn Keluar</th>
-        <th style="width:62px" class="center">Sisa Sistem</th>
-        <th style="width:58px" class="right">Fisik Rak</th>
-        <th style="width:70px" class="center">Lokasi Rak</th>
-        <th style="width:88px" class="center">Status</th>
+        <th style="width:92px">Buyer</th>
+        <th style="width:92px">No. PO</th>
+        <th style="width:84px">Style Code</th>
+        <th style="width:82px" class="center">Ex-Fty / Shipment</th>
+        <th style="width:64px" class="center">Warna</th>
+        <th style="width:66px" class="right">Target Ktn</th>
+        <th style="width:84px" class="center">Fisik Rak</th>
+        <th style="width:88px" class="center">Lokasi Rak</th>
+        <th style="width:98px" class="center">Status</th>
       </tr>
     </thead>
     <tbody>
@@ -1605,24 +1490,24 @@ const app = createApp({
       <tr>
         <td colspan="6" style="text-align:right;font-weight:800;color:#0f2744;text-transform:uppercase;letter-spacing:0.5px">TOTAL AKUMULASI GUDANG:</td>
         <td style="text-align:right;font-weight:900;font-family:Consolas, monospace;color:#0f2744;font-size:10.5px">${totalKartonTarget.toLocaleString("id-ID")}</td>
-        <td style="text-align:center;font-weight:900;font-family:Consolas, monospace;color:#047857;font-size:10.5px">${totalKartonMasuk.toLocaleString("id-ID")}</td>
-        <td style="text-align:center;font-weight:900;font-family:Consolas, monospace;color:#be123c;font-size:10.5px">${totalKartonKeluar.toLocaleString("id-ID")}</td>
-        <td style="text-align:center;font-weight:900;font-family:Consolas, monospace;color:#0f2744;font-size:10.5px">${Math.max(0, totalKartonMasuk - totalKartonKeluar).toLocaleString("id-ID")}</td>
-        <td style="text-align:right;font-weight:900;font-family:Consolas, monospace;color:#0f2744;font-size:10.5px">${totalKartonFisik.toLocaleString("id-ID")}</td>
+        <td style="text-align:center;font-weight:900;font-family:Consolas, monospace;color:#0f2744;font-size:10.5px">
+          ${totalKartonFisik.toLocaleString("id-ID")}
+          <span style="font-size:9px;margin-left:3px;${totalKartonTarget > 0 && totalKartonFisik > totalKartonTarget ? "color:#be123c" : "color:#047857"}">
+            ${totalKartonTarget > 0 ? Math.round((totalKartonFisik / totalKartonTarget) * 100) + "%" : "-"}
+          </span>
+        </td>
         <td colspan="2" style="text-align:center;font-size:8.5px;color:#64748b">Verified by Mon-FG System</td>
       </tr>
     </tfoot>
   </table>
 
-  ${ledgerSection}
-
   <!-- ── 5. LEMBAR PENGESAHAN (APPROVAL MATRIX) ── -->
   <div class="signature-section">
     <div class="sig-meta">
       <div class="note-title">Catatan Pengesahan Laporan:</div>
-      <p>1. Data pergerakan karton masuk dan keluar bersumber langsung dari catatan operasional real-time Gudang Mon-FG, termasuk lampiran Buku Mutasi Karton.</p>
-      <p>2. Selisih antara kolom "Sisa Sistem" (Masuk - Keluar) dan "Fisik Rak" wajib ditelusuri melalui lampiran mutasi sebelum dokumen disahkan.</p>
-      <p>3. Koreksi atau pembatalan input karton hanya dapat dilakukan Admin dan tercatat pada kolom Status Koreksi beserta audit log sistem.</p>
+      <p>1. Data fisik karton di rak bersumber langsung dari catatan operasional real-time Gudang Mon-FG.</p>
+      <p>2. Persentase pada kolom Fisik Rak merupakan realisasi fisik terhadap target karton; nilai melebihi 100% ditandai merah.</p>
+      <p>3. Koreksi, pembatalan input, atau pemindahan karton antar-PO hanya dapat dilakukan Admin dan tercatat pada audit log sistem.</p>
       <p>4. Dilarang melakukan perubahan data secara manual tanpa otorisasi Supervisor Gudang &amp; Factory Manager.</p>
       <p>5. Validasi Dokumen: <strong style="font-family:Consolas, monospace;color:#0f2744">${noFormulir}</strong></p>
     </div>
@@ -1880,6 +1765,8 @@ const app = createApp({
       openPoDrawer,
       openCartonInModal,
       openCartonOutModal,
+      openCartonTransferModal,
+      showCartonTransferModal,
       openCartonSummary,
       openPoFromSummary,
       handleUrgentCardClick,
