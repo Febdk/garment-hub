@@ -226,7 +226,7 @@ export default {
       ></div>
 
       <!-- Panel Drawer -->
-      <div class="relative w-full md:w-[420px] bg-gray-900 h-full overflow-y-auto shadow-2xl flex flex-col border-l border-gray-700 animate-slide-in-right pb-10">
+      <div class="modal-panel relative w-full md:w-[420px] bg-white dark:bg-gray-900 h-full overflow-y-auto shadow-2xl flex flex-col border-l border-ink-200 dark:border-gray-700 animate-slide-in-right pb-10">
         
         <!-- Header -->
         <div class="sticky top-0 z-20 flex items-center justify-between p-4 border-b border-gray-700 bg-gray-900">

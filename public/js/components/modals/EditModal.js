@@ -24,7 +24,7 @@ export default {
   },
   template: `
     <div v-if="show" class="fixed inset-0 bg-ink-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div class="bg-white dark:bg-ink-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-ink-200 dark:border-ink-600 my-8">
+      <div class="modal-panel bg-white dark:bg-ink-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-ink-200 dark:border-ink-600 my-8">
         <div class="flex justify-between items-center pb-3 border-b border-ink-100 dark:border-ink-700">
           <h3 class="font-display text-base font-bold text-ink-900 dark:text-white">
             Edit Master PO {{ editForm.po_number }}

@@ -157,7 +157,7 @@ export default {
     <div v-if="isOpen && po" class="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div class="absolute inset-0 bg-black bg-opacity-70 backdrop-blur-sm" @click="$emit('close')"></div>
       
-      <div class="relative bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-gray-700 animate-fade-in-up">
+      <div class="modal-panel relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-ink-200 dark:border-gray-700 animate-fade-in-up">
         
         <!-- Header -->
         <div class="bg-gray-900 border-b border-gray-700 p-4 flex justify-between items-center">
@@ -284,7 +284,7 @@ export default {
           v-if="showOverTargetConfirm"
           class="absolute inset-0 z-20 bg-gray-950/90 backdrop-blur-xs flex items-center justify-center p-4"
         >
-          <div class="w-full bg-gray-900 border border-red-500/70 rounded-2xl p-4 space-y-3 shadow-2xl">
+          <div class="modal-panel w-full bg-white dark:bg-gray-900 border border-red-500/70 rounded-2xl p-4 space-y-3 shadow-2xl">
             <div class="flex items-start gap-2.5">
               <span class="w-9 h-9 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">

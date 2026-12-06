@@ -19,7 +19,7 @@ export default {
       ></div>
 
       <div
-        class="relative bg-ink-800 dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-ink-600 dark:border-gray-700 animate-fade-in-up"
+        class="modal-panel relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden border border-ink-200 dark:border-gray-700 animate-fade-in-up"
       >
         <!-- Header -->
         <div class="bg-ink-900 dark:bg-gray-900 border-b border-ink-700 dark:border-gray-700 p-4 flex justify-between items-center">

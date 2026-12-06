@@ -98,7 +98,7 @@ export default {
     <div v-if="isOpen && po" class="fixed inset-0 z-[60] flex items-center justify-center p-4">
       <div class="absolute inset-0 bg-black bg-opacity-70 backdrop-blur-sm" @click="$emit('close')"></div>
       
-      <div class="relative bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-gray-700 animate-fade-in-up">
+      <div class="modal-panel relative bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden border border-ink-200 dark:border-gray-700 animate-fade-in-up">
         
         <!-- Header -->
         <div class="bg-gray-900 border-b border-gray-700 p-4 flex justify-between items-center">

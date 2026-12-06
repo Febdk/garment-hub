@@ -49,7 +49,7 @@ export default {
   },
   template: `
     <div v-if="show" class="fixed inset-0 bg-ink-900/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-      <div class="bg-white dark:bg-ink-800 rounded-2xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl border border-ink-200 dark:border-ink-700 flex flex-col max-h-[88dvh]">
+      <div class="modal-panel bg-white dark:bg-ink-800 rounded-2xl max-w-4xl w-full p-4 sm:p-6 shadow-2xl border border-ink-200 dark:border-ink-700 flex flex-col max-h-[88dvh]">
         
         <!-- Header Modal -->
         <div class="flex justify-between items-start gap-3 pb-3 border-b border-ink-100 dark:border-ink-700 shrink-0">

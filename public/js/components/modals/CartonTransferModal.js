@@ -139,7 +139,7 @@ export default {
     <div v-if="show && po" class="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div class="absolute inset-0 bg-black/70 backdrop-blur-sm" @click="$emit('close')"></div>
 
-      <div class="relative w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-gray-800 border border-gray-700 rounded-t-2xl sm:rounded-2xl shadow-2xl">
+      <div class="modal-panel relative w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto bg-white dark:bg-gray-800 border border-ink-200 dark:border-gray-700 rounded-t-2xl sm:rounded-2xl shadow-2xl">
 
         <!-- Header -->
         <div class="sticky top-0 z-10 flex items-center justify-between gap-3 px-4 py-3 bg-gray-900 border-b border-gray-700">

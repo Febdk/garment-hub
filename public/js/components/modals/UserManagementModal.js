@@ -19,7 +19,7 @@ export default {
   },
   template: `
         <div v-if="show" class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-            <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[85vh] flex flex-col">
+            <div class="modal-panel bg-white dark:bg-ink-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-ink-200 dark:border-ink-700 space-y-4 max-h-[85vh] flex flex-col">
                 <div class="flex justify-between items-center pb-3 border-b border-slate-100 dark:border-slate-800">
                     <h3 class="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
                         <span class="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 inline-flex items-center justify-center">

@@ -302,7 +302,7 @@ export default {
   },
   template: `
     <div v-if="show" class="fixed inset-0 bg-ink-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-      <div class="bg-white dark:bg-ink-800 rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-ink-200 dark:border-ink-700 my-8 space-y-4">
+      <div class="modal-panel bg-white dark:bg-ink-800 rounded-2xl max-w-4xl w-full p-6 shadow-2xl border border-ink-200 dark:border-ink-700 my-8 space-y-4">
         <div class="flex justify-between items-center pb-3 border-b border-ink-100 dark:border-ink-700">
           <div class="flex items-center gap-2.5">
             <div class="w-8 h-8 rounded-lg bg-hazard-50 dark:bg-hazard-900/40 text-hazard-600 dark:text-hazard-400 flex items-center justify-center">
