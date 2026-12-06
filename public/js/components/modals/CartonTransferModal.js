@@ -50,21 +50,40 @@ export default {
       return colors.find((c) => String(c.id) === String(fromColorId.value)) || null;
     });
 
-    // Semua PO lain sebagai tujuan
+    // Semua PO, termasuk PO itu sendiri — keliru bisa berupa salah grouping
+    // color (PO sama tapi warna beda) maupun salah PO (karton nyampur di PO lain).
+    // PO yang sedang dibuka ditaruh paling atas supaya mudah dipilih.
     const destinationPOs = computed(() => {
-      if (!props.po) return [];
-      return (props.pos || []).filter((p) => p.id !== props.po.id);
+      const all = props.pos || [];
+      if (!props.po) return all;
+      const current = all.find((p) => String(p.id) === String(props.po.id));
+      if (!current) return all;
+      return [current, ...all.filter((p) => String(p.id) !== String(props.po.id))];
     });
 
     const destinationColors = computed(() => {
       const target = (props.pos || []).find(
         (p) => String(p.id) === String(toPOId.value),
       );
-      return (target && target.colors) || [];
+      const colors = (target && target.colors) || [];
+      // Kalau tujuan adalah PO yang sama, sembunyikan warna asal supaya
+      // tidak bisa memilih warna yang sama (tidak ada efek).
+      const isSamePO = props.po && String(target && target.id) === String(props.po.id);
+      if (isSamePO) {
+        return colors.filter(
+          (c) => String(c.id) !== String(fromColorId.value || "-"),
+        );
+      }
+      return colors;
     });
 
     const selectedToColor = computed(() =>
       destinationColors.value.find((c) => String(c.id) === String(toColorId.value)) || null,
+    );
+
+    const selectedToPO = computed(
+      () =>
+        (props.pos || []).find((p) => String(p.id) === String(toPOId.value)) || null,
     );
 
     const maxQty = computed(() =>
@@ -75,6 +94,12 @@ export default {
       toColorId.value = "";
     });
 
+    // Warna asal berubah saat tujuan PO yang sama: warna asal disembunyikan,
+    // jadi pastikan warna tujuan tidak tertinggal menunjuk warna yang sama.
+    watch(fromColorId, (newVal) => {
+      if (String(toColorId.value) === String(newVal)) toColorId.value = "";
+    });
+
     const handleSubmit = async () => {
       if (!fromColorId.value) {
         alert("Pilih warna asal (karton yang salah) terlebih dahulu.");
@@ -82,6 +107,10 @@ export default {
       }
       if (!toPOId.value || !toColorId.value) {
         alert("Pilih PO dan warna tujuan yang benar.");
+        return;
+      }
+      if (String(fromColorId.value) === String(toColorId.value)) {
+        alert("Warna asal dan warna tujuan harus berbeda.");
         return;
       }
       const qty = parseInt(quantity.value, 10);
@@ -131,6 +160,7 @@ export default {
       destinationPOs,
       destinationColors,
       selectedToColor,
+      selectedToPO,
       maxQty,
       handleSubmit,
     };
@@ -150,7 +180,7 @@ export default {
               </svg>
             </span>
             <div class="min-w-0">
-              <h3 class="text-sm font-bold text-white leading-tight">Pindah Karton Salah PO</h3>
+              <h3 class="text-sm font-bold text-white leading-tight">Pindah Karton (Salah PO / Salah Warna)</h3>
               <p class="text-[11px] text-gray-400 truncate">{{ po.po_number }} · {{ po.buyer }}</p>
             </div>
           </div>
@@ -164,7 +194,7 @@ export default {
         <!-- Body -->
         <div class="p-4 space-y-4">
           <div class="rounded-xl border border-indigo-700/40 bg-indigo-950/30 px-3 py-2 text-[11px] text-indigo-200 leading-relaxed">
-            Gunakan form ini jika ada karton yang <b>salah masuk PO</b> (misal 1–2 karton nyampur di rak PO lain).
+            Gunakan form ini untuk koreksi fisik karton: <b>salah grouping warna</b> (PO sama, warna beda) atau <b>salah masuk PO lain</b> (karton nyampur di rak PO lain).
             Fisik warna asal berkurang, fisik warna tujuan bertambah, dan keduanya tercatat di riwayat karton.
           </div>
 
@@ -200,9 +230,14 @@ export default {
               v-model="toPOId"
               class="w-full bg-gray-900 border border-gray-600 text-white text-sm rounded-lg p-3 min-h-[46px] focus:ring-1 focus:ring-indigo-500"
             >
-              <option value="" disabled>-- Pilih PO tujuan --</option>
-              <option v-for="p in destinationPOs" :key="'tp-' + p.id" :value="String(p.id)">
-                {{ p.po_number }} · {{ p.buyer }}
+              <option value="" disabled>-- Pilih PO tujuan (boleh PO ini juga) --</option>
+              <option
+                v-for="p in destinationPOs"
+                :key="'tp-' + p.id"
+                :value="String(p.id)"
+                :class="{ 'font-bold text-indigo-300': po && String(p.id) === String(po.id) }"
+              >
+                {{ String(p.id) === String(po.id) ? '(PO ini) ' : '' }}{{ p.po_number }} · {{ p.buyer }}
               </option>
             </select>
 
@@ -262,7 +297,7 @@ export default {
                 {{ selectedFromColor.carton_qty }} → {{ Math.max(0, (Number(selectedFromColor.carton_qty) || 0) - (parseInt(quantity) || 0)) }} ktn
               </p>
               <p class="text-indigo-300 mt-1">
-                + {{ selectedToColor.color_code }}:
+                + {{ selectedToPO ? selectedToPO.po_number : po.po_number }} COL {{ selectedToColor.color_code }}:
                 {{ selectedToColor.carton_qty }} → {{ (Number(selectedToColor.carton_qty) || 0) + (parseInt(quantity) || 0) }} ktn
               </p>
             </div>

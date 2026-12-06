@@ -1299,7 +1299,47 @@ async function applyMovementEffect(conn, mv, direction, qty) {
   const delta = Number(qty) * direction;
   if (!delta) return;
 
-  if (mv.type === "IN") {
+  const isTransferCorrection =
+    mv.reason === "Koreksi Pindah PO" || mv.reason === "Koreksi Pindah Warna";
+  // Pindah warna dalam PO yang sama tidak mengubah qty_in PO (net zero),
+  // jadi koreksi/void hanya boleh menyentuh stok fisik warna.
+  const isSamePoCorrection = mv.reason === "Koreksi Pindah Warna";
+
+  if (isSamePoCorrection) {
+    if (mv.color_id) {
+      await conn.query(
+        mv.type === "OUT"
+          ? "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty - ?) WHERE id = ?"
+          : "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty + ?) WHERE id = ?",
+        [delta, mv.color_id],
+      );
+    }
+  } else if (isTransferCorrection && mv.type === "OUT") {
+    // Leg OUT pada koreksi pindah PO mengurangi qty_in PO asal
+    // (bukan qty_out), jadi pembatalannya mengembalikan qty_in.
+    await conn.query(
+      "UPDATE purchase_orders SET qty_in = GREATEST(0, qty_in - ?) WHERE id = ?",
+      [delta, mv.po_id],
+    );
+    if (mv.color_id) {
+      await conn.query(
+        "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty - ?) WHERE id = ?",
+        [delta, mv.color_id],
+      );
+    }
+  } else if (isTransferCorrection && mv.type === "IN") {
+    // Leg IN koreksi pindah PO menambah qty_in PO tujuan.
+    await conn.query(
+      "UPDATE purchase_orders SET qty_in = GREATEST(0, qty_in + ?) WHERE id = ?",
+      [delta, mv.po_id],
+    );
+    if (mv.color_id) {
+      await conn.query(
+        "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty + ?) WHERE id = ?",
+        [delta, mv.color_id],
+      );
+    }
+  } else if (mv.type === "IN") {
     await conn.query(
       "UPDATE purchase_orders SET qty_in = GREATEST(0, qty_in + ?) WHERE id = ?",
       [delta, mv.po_id],
@@ -1393,15 +1433,19 @@ app.post(
         [qty, toColor.id],
       );
 
-      // 2. Sinkronkan akumulasi karton masuk PO asal & tujuan
-      await conn.query(
-        "UPDATE purchase_orders SET qty_in = GREATEST(0, qty_in - ?) WHERE id = ?",
-        [qty, fromColor.po_id],
-      );
-      await conn.query(
-        "UPDATE purchase_orders SET qty_in = qty_in + ? WHERE id = ?",
-        [qty, toColor.po_id],
-      );
+      // 2. Sinkronkan akumulasi karton masuk PO asal & tujuan.
+      // Kalau asal dan tujuan PO-nya sama (salah grouping warna), qty_in PO
+      // tidak berubah — lewati supaya GREATEST() tidak memotong lalu menambah.
+      if (String(fromColor.po_id) !== String(toColor.po_id)) {
+        await conn.query(
+          "UPDATE purchase_orders SET qty_in = GREATEST(0, qty_in - ?) WHERE id = ?",
+          [qty, fromColor.po_id],
+        );
+        await conn.query(
+          "UPDATE purchase_orders SET qty_in = qty_in + ? WHERE id = ?",
+          [qty, toColor.po_id],
+        );
+      }
 
       // 3. Kalau warna tujuan belum punya rak, isi dari rak asal / input manual
       const rack = clean(rack_location) || fromColor.rack_location || "";
@@ -1413,9 +1457,15 @@ app.post(
       }
 
       // 4. Catat mutasi keluar di PO asal & masuk di PO tujuan
+      const isSamePO = String(fromColor.po_id) === String(toColor.po_id);
+      const movementReason = isSamePO
+        ? "Koreksi Pindah Warna"
+        : "Koreksi Pindah PO";
       const noteText =
         clean(notes) ||
-        `Pindah karton salah PO: ${fromColor.po_number} (COL ${fromColor.color_code}) -> ${toColor.po_number} (COL ${toColor.color_code})`;
+        (isSamePO
+          ? `Pindah karton salah warna: ${fromColor.po_number} (COL ${fromColor.color_code}) -> COL ${toColor.color_code}`
+          : `Pindah karton salah PO: ${fromColor.po_number} (COL ${fromColor.color_code}) -> ${toColor.po_number} (COL ${toColor.color_code})`);
 
       await conn.query(
         "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by, color_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -1423,7 +1473,7 @@ app.post(
           fromColor.po_id,
           "OUT",
           qty,
-          "Koreksi Pindah PO",
+          movementReason,
           noteText,
           req.user.id || null,
           fromColor.id,
@@ -1435,7 +1485,7 @@ app.post(
           toColor.po_id,
           "IN",
           qty,
-          "Koreksi Pindah PO",
+          movementReason,
           noteText,
           req.user.id || null,
           toColor.id,
@@ -1447,12 +1497,16 @@ app.post(
       await recordLog(
         req.user.username,
         "CARTON_TRANSFER",
-        `Pindah ${qty} karton dari ${fromColor.po_number} COL ${fromColor.color_code} ke ${toColor.po_number} COL ${toColor.color_code}`,
+        isSamePO
+          ? `Pindah ${qty} karton salah warna di ${fromColor.po_number}: COL ${fromColor.color_code} -> COL ${toColor.color_code}`
+          : `Pindah ${qty} karton dari ${fromColor.po_number} COL ${fromColor.color_code} ke ${toColor.po_number} COL ${toColor.color_code}`,
       );
 
       res.json({
         success: true,
-        message: `${qty} karton dipindahkan dari ${fromColor.po_number} (COL ${fromColor.color_code}) ke ${toColor.po_number} (COL ${toColor.color_code}).`,
+        message: isSamePO
+          ? `${qty} karton dipindahkan ke warna COL ${toColor.color_code} pada PO ${fromColor.po_number} yang sama.`
+          : `${qty} karton dipindahkan dari ${fromColor.po_number} (COL ${fromColor.color_code}) ke ${toColor.po_number} (COL ${toColor.color_code}).`,
       });
     } catch (err) {
       await conn.rollback().catch(() => {});
