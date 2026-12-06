@@ -150,6 +150,35 @@ async function ensureSchemaColumns() {
       );
     }
 
+    // Kolom koreksi karton (idempotent untuk DB lama)
+    const [mvCols] = await db.query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'carton_movements'`,
+    );
+    const mvExisting = new Set(mvCols.map((c) => c.COLUMN_NAME));
+    if (mvCols.length > 0) {
+      if (!mvExisting.has("color_id")) {
+        await db.query(
+          `ALTER TABLE carton_movements ADD COLUMN color_id int(11) DEFAULT NULL`,
+        );
+      }
+      if (!mvExisting.has("voided_at")) {
+        await db.query(
+          `ALTER TABLE carton_movements ADD COLUMN voided_at datetime DEFAULT NULL`,
+        );
+      }
+      if (!mvExisting.has("voided_by")) {
+        await db.query(
+          `ALTER TABLE carton_movements ADD COLUMN voided_by varchar(100) DEFAULT NULL`,
+        );
+      }
+      if (!mvExisting.has("void_reason")) {
+        await db.query(
+          `ALTER TABLE carton_movements ADD COLUMN void_reason text DEFAULT NULL`,
+        );
+      }
+    }
+
     await db.query(`
       CREATE TABLE IF NOT EXISTS qty_verification_requests (
         id int(11) NOT NULL AUTO_INCREMENT,
@@ -1165,8 +1194,16 @@ app.post("/api/cartons/in", authenticateToken, async (req, res) => {
 
     // 3. Rekam jejak di carton_movements
     await db.query(
-      "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?)",
-      [po_id, "IN", quantity, "Karton Masuk", notes || "", recorded_by || null],
+      "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by, color_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      [
+        po_id,
+        "IN",
+        quantity,
+        "Karton Masuk",
+        notes || "",
+        recorded_by || null,
+        color_id || null,
+      ],
     );
 
     await recordLog(
@@ -1211,7 +1248,7 @@ app.post("/api/cartons/out", authenticateToken, async (req, res) => {
 
     // 3. Rekam jejak di carton_movements
     await db.query(
-      "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by, color_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
       [
         po_id,
         "OUT",
@@ -1219,6 +1256,7 @@ app.post("/api/cartons/out", authenticateToken, async (req, res) => {
         reason || "Kirim ke Finishing (PA3)",
         notes || "",
         recorded_by || null,
+        color_id || null,
       ],
     );
 
@@ -1240,17 +1278,228 @@ app.get("/api/po/:id/movements", authenticateToken, async (req, res) => {
   const { id } = req.params;
   try {
     const [rows] = await db.query(
-      `SELECT c.*, u.username as recorded_by_name 
-             FROM carton_movements c 
-             LEFT JOIN users u ON c.recorded_by = u.id 
-             WHERE c.po_id = ? 
-             ORDER BY c.recorded_at DESC`,
+      `SELECT c.*, u.username as recorded_by_name, pc.color_code
+             FROM carton_movements c
+             LEFT JOIN users u ON c.recorded_by = u.id
+             LEFT JOIN po_colors pc ON pc.id = c.color_id
+             WHERE c.po_id = ?
+             ORDER BY c.id DESC`,
       [id],
     );
     res.json(rows);
   } catch (err) {
     console.error("Error fetching movements:", err);
     res.status(500).json({ error: "Gagal mengambil riwayat karton" });
+  }
+});
+
+// ── Helper: menerapkan / membatalkan efek sebuah mutasi karton ──────
+// direction = +1 -> efek diterapkan, -1 -> efek dibalik (dikoreksi/dibatalkan)
+async function applyMovementEffect(conn, mv, direction, qty) {
+  const delta = Number(qty) * direction;
+  if (!delta) return;
+
+  if (mv.type === "IN") {
+    await conn.query(
+      "UPDATE purchase_orders SET qty_in = GREATEST(0, qty_in + ?) WHERE id = ?",
+      [delta, mv.po_id],
+    );
+    if (mv.color_id) {
+      await conn.query(
+        "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty + ?) WHERE id = ?",
+        [delta, mv.color_id],
+      );
+    }
+  } else {
+    await conn.query(
+      "UPDATE purchase_orders SET qty_out = GREATEST(0, qty_out + ?) WHERE id = ?",
+      [delta, mv.po_id],
+    );
+    if (mv.color_id) {
+      await conn.query(
+        "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty - ?) WHERE id = ?",
+        [delta, mv.color_id],
+      );
+    }
+  }
+}
+
+// 4. Koreksi Qty / Keterangan Mutasi Karton (Admin Only)
+app.put(
+  "/api/cartons/:id",
+  authenticateToken,
+  authorizeRole("Admin", "admin"),
+  async (req, res) => {
+    const movementId = req.params.id;
+    const { quantity, reason, notes } = req.body;
+    const newQty = parseInt(quantity, 10);
+
+    if (!newQty || newQty <= 0) {
+      return res
+        .status(400)
+        .json({ error: "Qty koreksi harus lebih dari 0 karton." });
+    }
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [rows] = await conn.query(
+        "SELECT * FROM carton_movements WHERE id = ? FOR UPDATE",
+        [movementId],
+      );
+      if (rows.length === 0) {
+        await conn.rollback();
+        return res.status(404).json({ error: "Catatan karton tidak ditemukan." });
+      }
+      const mv = rows[0];
+      if (mv.voided_at) {
+        await conn.rollback();
+        return res
+          .status(400)
+          .json({ error: "Catatan ini sudah dibatalkan, tidak bisa dikoreksi." });
+      }
+
+      const diff = newQty - Number(mv.quantity);
+      if (diff !== 0) {
+        await applyMovementEffect(conn, mv, 1, diff);
+      }
+
+      await conn.query(
+        "UPDATE carton_movements SET quantity = ?, reason = ?, notes = ? WHERE id = ?",
+        [
+          newQty,
+          clean(reason) || mv.reason,
+          notes !== undefined ? notes : mv.notes,
+          movementId,
+        ],
+      );
+
+      await conn.commit();
+
+      await recordLog(
+        req.user.username,
+        "CARTON_CORRECT",
+        `Koreksi mutasi karton #${movementId} (${mv.type}) PO ID #${mv.po_id}: ${mv.quantity} -> ${newQty} karton`,
+      );
+
+      res.json({
+        success: true,
+        message:
+          `Catatan karton dikoreksi: ${mv.quantity} menjadi ${newQty} karton.` +
+          (mv.color_id
+            ? ""
+            : " Catatan ini tidak memiliki data warna, sesuaikan Fisik Rak lewat tombol Set Rak."),
+      });
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      sendServerError(res, err, "PUT /api/cartons/:id");
+    } finally {
+      conn.release();
+    }
+  },
+);
+
+// 5. Batalkan (Void) Mutasi Karton yang Salah Input (Admin Only)
+app.post(
+  "/api/cartons/:id/void",
+  authenticateToken,
+  authorizeRole("Admin", "admin"),
+  async (req, res) => {
+    const movementId = req.params.id;
+    const voidReason =
+      clean(req.body && req.body.reason) || "Salah input, dibatalkan Admin";
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [rows] = await conn.query(
+        "SELECT * FROM carton_movements WHERE id = ? FOR UPDATE",
+        [movementId],
+      );
+      if (rows.length === 0) {
+        await conn.rollback();
+        return res.status(404).json({ error: "Catatan karton tidak ditemukan." });
+      }
+      const mv = rows[0];
+      if (mv.voided_at) {
+        await conn.rollback();
+        return res
+          .status(400)
+          .json({ error: "Catatan karton ini sudah dibatalkan sebelumnya." });
+      }
+
+      // Balikkan efek mutasi terhadap stok fisik & akumulasi PO
+      await applyMovementEffect(conn, mv, -1, mv.quantity);
+
+      await conn.query(
+        "UPDATE carton_movements SET voided_at = NOW(), voided_by = ?, void_reason = ? WHERE id = ?",
+        [req.user.username, voidReason, movementId],
+      );
+
+      await conn.commit();
+
+      await recordLog(
+        req.user.username,
+        "CARTON_VOID",
+        `Membatalkan mutasi karton #${movementId} (${mv.type} ${mv.quantity} ktn) PO ID #${mv.po_id}. Alasan: ${voidReason}`,
+      );
+
+      res.json({
+        success: true,
+        message:
+          `Catatan ${mv.type} sebanyak ${mv.quantity} karton dibatalkan dan stok sistem dikembalikan.` +
+          (mv.color_id
+            ? ""
+            : " Catatan ini tidak memiliki data warna, sesuaikan Fisik Rak lewat tombol Set Rak."),
+      });
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      sendServerError(res, err, "POST /api/cartons/:id/void");
+    } finally {
+      conn.release();
+    }
+  },
+);
+
+// 6. Buku Mutasi Karton (untuk laporan PDF / audit fisik vs sistem)
+app.get("/api/cartons/ledger", authenticateToken, async (req, res) => {
+  const { from, to, po_id } = req.query;
+  const where = [];
+  const params = [];
+
+  if (from) {
+    where.push("DATE(c.recorded_at) >= ?");
+    params.push(from);
+  }
+  if (to) {
+    where.push("DATE(c.recorded_at) <= ?");
+    params.push(to);
+  }
+  if (po_id) {
+    where.push("c.po_id = ?");
+    params.push(po_id);
+  }
+
+  try {
+    const [rows] = await db.query(
+      `SELECT c.id, c.po_id, c.type, c.quantity, c.reason, c.notes,
+              c.recorded_at, c.voided_at, c.void_reason,
+              u.username AS recorded_by_name,
+              pc.color_code,
+              po.po_number, po.buyer, po.style_code
+       FROM carton_movements c
+       LEFT JOIN users u ON c.recorded_by = u.id
+       LEFT JOIN po_colors pc ON pc.id = c.color_id
+       LEFT JOIN purchase_orders po ON po.id = c.po_id
+       ${where.length ? "WHERE " + where.join(" AND ") : ""}
+       ORDER BY c.recorded_at DESC, c.id DESC`,
+      params,
+    );
+    res.json(rows);
+  } catch (err) {
+    sendServerError(res, err, "GET /api/cartons/ledger");
   }
 });
 

@@ -182,9 +182,14 @@ CREATE TABLE `carton_movements` (
   `notes` text DEFAULT NULL,
   `recorded_by` int(11) DEFAULT NULL COMMENT 'users.id; NULL jika user dihapus',
   `recorded_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `color_id` int(11) DEFAULT NULL COMMENT 'po_colors.id; dipakai untuk koreksi stok fisik per warna',
+  `voided_at` datetime DEFAULT NULL COMMENT 'Diisi saat Admin membatalkan catatan salah input',
+  `voided_by` varchar(100) DEFAULT NULL,
+  `void_reason` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_po_id` (`po_id`),
   KEY `idx_recorded_by` (`recorded_by`),
+  KEY `idx_color_id` (`color_id`),
   CONSTRAINT `carton_movements_ibfk_1` FOREIGN KEY (`po_id`) REFERENCES `purchase_orders` (`id`) ON DELETE CASCADE,
   CONSTRAINT `carton_movements_ibfk_2` FOREIGN KEY (`recorded_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci AUTO_INCREMENT=1;

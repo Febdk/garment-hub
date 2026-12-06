@@ -144,6 +144,29 @@ export const getPoMovements = (id) =>
     headers: getAuthHeaders(),
   });
 
+export const correctCartonMovement = (id, payload) =>
+  authFetch(`/api/cartons/${id}`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+
+export const voidCartonMovement = (id, payload = {}) =>
+  authFetch(`/api/cartons/${id}/void`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payload),
+  });
+
+export const getCartonLedger = (params = {}) => {
+  const qs = new URLSearchParams(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== ""),
+  ).toString();
+  return authFetch(`/api/cartons/ledger${qs ? `?${qs}` : ""}`, {
+    headers: getAuthHeaders(),
+  });
+};
+
 // =========================================================================
 // API VERIFIKASI QTY TARGET (Helper -> Admin -> Helper)
 // =========================================================================

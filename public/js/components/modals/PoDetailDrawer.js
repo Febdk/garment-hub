@@ -1,4 +1,4 @@
-import { getPoMovements } from "../../api.js";
+import { getPoMovements, correctCartonMovement, voidCartonMovement } from "../../api.js";
 
 const { ref, watch, computed } = Vue;
 
@@ -17,6 +17,10 @@ export default {
       type: Array,
       default: () => [],
     },
+    isAdmin: {
+      type: Boolean,
+      default: false,
+    },
   },
   emits: [
     "close",
@@ -26,10 +30,99 @@ export default {
     "confirm-shipment",
     "request-qty-verify",
     "acknowledge-qty",
+    "movements-updated",
   ],
   setup(props, { emit }) {
     const movements = ref([]);
     const isLoading = ref(false);
+
+    // State koreksi mutasi karton (Admin)
+    const editingId = ref(null);
+    const editQty = ref("");
+    const editReason = ref("");
+    const editNotes = ref("");
+    const voidingId = ref(null);
+    const voidReason = ref("");
+    const isSaving = ref(false);
+
+    const startEdit = (m) => {
+      editingId.value = m.id;
+      editQty.value = m.quantity;
+      editReason.value = m.reason || "";
+      editNotes.value = m.notes || "";
+    };
+
+    const cancelEdit = () => {
+      editingId.value = null;
+      editQty.value = "";
+    };
+
+    const saveEdit = async (m) => {
+      const qty = parseInt(editQty.value, 10);
+      if (!qty || qty <= 0) {
+        alert("Qty harus lebih dari 0 karton.");
+        return;
+      }
+
+      isSaving.value = true;
+      try {
+        const res = await correctCartonMovement(m.id, {
+          quantity: qty,
+          reason: editReason.value,
+          notes: editNotes.value,
+        });
+        const data = await res.json();
+        if (res.ok) {
+          cancelEdit();
+          await fetchMovements();
+          emit("movements-updated");
+        } else {
+          alert("Gagal: " + (data.error || "Tidak dapat menyimpan koreksi."));
+        }
+      } catch (e) {
+        console.error(e);
+        alert("Terjadi kesalahan koneksi server.");
+      } finally {
+        isSaving.value = false;
+      }
+    };
+
+    const startVoid = (m) => {
+      voidingId.value = m.id;
+      voidReason.value = "Salah input";
+      editingId.value = null;
+    };
+
+    const cancelVoid = () => {
+      voidingId.value = null;
+      voidReason.value = "";
+    };
+
+    const voidMovement = async (m) => {
+      const reason = (voidReason.value || "").trim();
+      if (!reason) {
+        alert("Alasan pembatalan wajib diisi.");
+        return;
+      }
+
+      isSaving.value = true;
+      try {
+        const res = await voidCartonMovement(m.id, { reason });
+        const data = await res.json();
+        if (res.ok) {
+          cancelVoid();
+          await fetchMovements();
+          emit("movements-updated");
+        } else {
+          alert("Gagal: " + (data.error || "Tidak dapat membatalkan catatan."));
+        }
+      } catch (e) {
+        console.error(e);
+        alert("Terjadi kesalahan koneksi server.");
+      } finally {
+        isSaving.value = false;
+      }
+    };
 
     const fetchMovements = async () => {
       if (!props.po || !props.po.id) return;
@@ -108,6 +201,19 @@ export default {
       updatedAlerts,
       pendingRequests,
       totalCartonInPA4,
+      editingId,
+      editQty,
+      editReason,
+      editNotes,
+      voidingId,
+      voidReason,
+      isSaving,
+      startEdit,
+      cancelEdit,
+      startVoid,
+      cancelVoid,
+      saveEdit,
+      voidMovement,
     };
   },
   template: `
@@ -357,25 +463,81 @@ export default {
               <p class="text-gray-500 text-sm italic">Belum ada aktivitas.</p>
             </div>
             
-            <div v-else class="space-y-3 relative before:absolute before:inset-0 before:ml-2 before:translate-x-px before:h-full before:w-0.5 before:bg-gray-700">
-              <div v-for="m in movements" :key="m.id" class="relative flex items-center gap-3">
-                
-                <div :class="m.type === 'IN' ? 'bg-green-500/20 text-green-400 border-green-500/30' : 'bg-red-500/20 text-red-400 border-red-500/30'" class="flex items-center justify-center w-5 h-5 rounded-full border shrink-0 z-10">
-                  <svg v-if="m.type === 'IN'" class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
-                  <svg v-else class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg>
-                </div>
-                
-                <div class="flex-1 p-2.5 rounded-lg bg-gray-800 border border-gray-700 text-xs">
-                  <div class="flex items-center justify-between mb-0.5">
-                    <span class="font-bold" :class="m.type === 'IN' ? 'text-green-400' : 'text-red-400'">
-                      {{ m.type === 'IN' ? '+' : '-' }}{{ m.quantity }} CTN
+            <div v-else class="space-y-2.5">
+              <div
+                v-for="m in movements"
+                :key="m.id"
+                class="p-3 rounded-lg border text-xs transition"
+                :class="m.voided_at
+                  ? 'bg-gray-900/60 border-gray-700/70 opacity-70'
+                  : 'bg-gray-800 border-gray-700'"
+              >
+                <!-- Baris ringkas mutasi -->
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span
+                      class="flex items-center justify-center w-6 h-6 rounded-full border shrink-0"
+                      :class="m.voided_at
+                        ? 'bg-gray-700/40 text-gray-500 border-gray-600'
+                        : (m.type === 'IN'
+                            ? 'bg-green-500/20 text-green-400 border-green-500/30'
+                            : 'bg-red-500/20 text-red-400 border-red-500/30')"
+                    >
+                      <svg v-if="m.type === 'IN'" class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
+                      <svg v-else class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 10l7-7m0 0l7 7m-7-7v18"></path></svg>
                     </span>
-                    <span class="text-[10px] text-gray-500">{{ formatDate(m.recorded_at).split(',')[1] }}</span>
+                    <div class="min-w-0">
+                      <p class="font-bold" :class="m.voided_at ? 'text-gray-400 line-through' : (m.type === 'IN' ? 'text-green-400' : 'text-red-400')">
+                        {{ m.type === 'IN' ? '+' : '-' }}{{ m.quantity }} CTN
+                        <span v-if="m.color_code" class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-indigo-900/50 border border-indigo-700 text-indigo-300 font-mono not-italic">COL {{ m.color_code }}</span>
+                      </p>
+                      <p class="text-[10px] text-gray-500 mt-0.5">{{ formatDate(m.recorded_at) }}<span v-if="m.recorded_by_name"> • {{ m.recorded_by_name }}</span></p>
+                    </div>
                   </div>
-                  <p class="text-gray-300 font-medium">{{ m.reason }}</p>
-                  <p v-if="m.notes" class="text-gray-500 italic mt-1">"{{ m.notes }}"</p>
+                  <span v-if="m.voided_at" class="shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-gray-700 text-gray-300 uppercase">Dibatalkan</span>
                 </div>
 
+                <p v-if="!m.voided_at || editingId === m.id" class="text-gray-300 font-medium mt-2">{{ m.reason }}</p>
+                <p v-if="m.notes" class="text-gray-500 italic mt-1">"{{ m.notes }}"</p>
+                <p v-if="m.voided_at" class="text-[10px] text-amber-400/90 mt-1">Alasan batal: {{ m.void_reason || '-' }}<span v-if="m.voided_by"> • {{ m.voided_by }}</span></p>
+
+                <!-- Form koreksi (Admin) -->
+                <div v-if="editingId === m.id" class="mt-2.5 p-2.5 rounded-lg bg-gray-900/70 border border-amber-600/40 space-y-2">
+                  <div class="grid grid-cols-3 gap-2 items-end">
+                    <label class="col-span-1">
+                      <span class="block text-[10px] text-gray-400 uppercase font-bold mb-1">Qty Benar</span>
+                      <input v-model="editQty" type="number" min="1" inputmode="numeric" class="w-full bg-gray-800 border border-gray-600 text-white rounded-lg p-2 text-sm min-h-[40px] focus:ring-1 focus:ring-amber-500">
+                    </label>
+                    <label class="col-span-2">
+                      <span class="block text-[10px] text-gray-400 uppercase font-bold mb-1">Keterangan</span>
+                      <input v-model="editNotes" type="text" placeholder="Contoh: salah input, seharusnya 4" class="w-full bg-gray-800 border border-gray-600 text-white rounded-lg p-2 text-sm min-h-[40px] focus:ring-1 focus:ring-amber-500">
+                    </label>
+                  </div>
+                  <p class="text-[10px] text-amber-300/90">Selisih akan otomatis menyesuaikan stok fisik & akumulasi PO.</p>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="cancelEdit" :disabled="isSaving" class="min-h-[40px] rounded-lg bg-gray-700 hover:bg-gray-600 text-white font-bold disabled:opacity-50">Batal</button>
+                    <button type="button" @click="saveEdit(m)" :disabled="isSaving" class="min-h-[40px] rounded-lg bg-amber-500 hover:bg-amber-400 text-gray-900 font-bold disabled:opacity-50">Simpan</button>
+                  </div>
+                </div>
+
+                <!-- Form pembatalan (Admin) -->
+                <div v-if="voidingId === m.id" class="mt-2.5 p-2.5 rounded-lg bg-gray-900/70 border border-red-600/40 space-y-2">
+                  <label class="block">
+                    <span class="block text-[10px] text-gray-400 uppercase font-bold mb-1">Alasan Pembatalan (wajib)</span>
+                    <input v-model="voidReason" type="text" placeholder="Contoh: helper salah input 40, seharusnya 4" class="w-full bg-gray-800 border border-gray-600 text-white rounded-lg p-2 text-sm min-h-[40px] focus:ring-1 focus:ring-red-500">
+                  </label>
+                  <p class="text-[10px] text-red-300/90">Stok fisik & akumulasi PO akan dikembalikan, catatan tetap tersimpan di riwayat.</p>
+                  <div class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="cancelVoid" :disabled="isSaving" class="min-h-[40px] rounded-lg bg-gray-700 hover:bg-gray-600 text-white font-bold disabled:opacity-50">Batal</button>
+                    <button type="button" @click="voidMovement(m)" :disabled="isSaving || !(voidReason || '').trim()" class="min-h-[40px] rounded-lg bg-red-600 hover:bg-red-500 text-white font-bold disabled:opacity-50">Ya, Batalkan</button>
+                  </div>
+                </div>
+
+                <!-- Aksi Admin -->
+                <div v-else-if="isAdmin && !m.voided_at" class="flex gap-2 mt-2.5">
+                  <button type="button" @click="startEdit(m)" :disabled="isSaving" class="flex-1 min-h-[38px] rounded-lg bg-amber-500/10 hover:bg-amber-500/25 border border-amber-500/40 text-amber-400 font-bold text-[11px] disabled:opacity-50">Koreksi Qty</button>
+                  <button type="button" @click="startVoid(m)" :disabled="isSaving" class="flex-1 min-h-[38px] rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/40 text-red-400 font-bold text-[11px] disabled:opacity-50">Batalkan Input</button>
+                </div>
               </div>
             </div>
           </div>

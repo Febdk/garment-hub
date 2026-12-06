@@ -397,6 +397,7 @@
         :po="selectedPO"
         :is-open="showPoDrawer"
         :qty-verifications="qtyVerifications"
+        :is-admin="isAdmin"
         @close="showPoDrawer = false"
         @open-carton-in="openCartonInModal"
         @open-carton-out="openCartonOutModal"
@@ -404,6 +405,7 @@
         @confirm-shipment="confirmDoneShipment"
         @request-qty-verify="submitQtyVerificationRequest"
         @acknowledge-qty="acknowledgeQtyVerification"
+        @movements-updated="fetchData"
       ></po-detail-drawer>
 
       <carton-in-modal
