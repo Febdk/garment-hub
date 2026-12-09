@@ -70,7 +70,8 @@ export default {
 
         const res = await recordCartonOut(payload);
         if (res.ok) {
-          emit("success");
+          const data = await res.json();
+          emit("success", data.message || `${inputQty} karton keluar berhasil dicatat.`);
           emit("close");
         } else {
           const err = await res.json();

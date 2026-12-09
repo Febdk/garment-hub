@@ -93,8 +93,8 @@ export default {
 
         const res = await recordCartonIn(payload);
         if (res.ok) {
-          if (sendRevisionAlert) {
-            emit("request-qty-verify", {
+          const data = await res.json();
+          if (sendRevisionAlert) {            emit("request-qty-verify", {
               po: props.po,
               color_id: selectedColorId.value,
               note: `Karton masuk melebihi target (Fisik ${projectedFisik.value} Ktn > Target ${targetQty.value} Ktn, Over +${overAmount.value} Ktn). Perlu revisi qty target.`,
@@ -102,7 +102,7 @@ export default {
             });
           }
           showOverTargetConfirm.value = false;
-          emit("success");
+          emit("success", data.message || `${qtyVal} karton masuk berhasil dicatat.`);
           emit("close");
         } else {
           const err = await res.json();

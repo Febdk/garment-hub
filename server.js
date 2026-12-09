@@ -1172,33 +1172,55 @@ app.get("/api/verify-token", authenticateToken, (req, res) => {
 app.post("/api/cartons/in", authenticateToken, async (req, res) => {
   const { po_id, color_id, quantity, notes } = req.body;
   const recorded_by = req.user.id;
+  const qty = parseInt(quantity, 10);
 
-  if (!po_id || !quantity) {
-    return res.status(400).json({ error: "po_id dan quantity wajib diisi" });
+  if (!po_id || !qty || qty <= 0) {
+    return res
+      .status(400)
+      .json({ error: "PO dan jumlah karton (> 0) wajib diisi" });
   }
 
+  const conn = await db.getConnection();
   try {
+    await conn.beginTransaction();
+
+    // 0. Validasi: pastikan color_id (jika dikirim) benar-benar milik po_id
+    let colorCode = null;
+    if (color_id) {
+      const [colorRows] = await conn.query(
+        "SELECT id, color_code FROM po_colors WHERE id = ? AND po_id = ? FOR UPDATE",
+        [color_id, po_id],
+      );
+      if (colorRows.length === 0) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: "Warna (color) yang dipilih tidak milik PO ini. Periksa kembali.",
+        });
+      }
+      colorCode = colorRows[0].color_code;
+    }
+
     // 1. Update total qty_in di tabel purchase_orders
-    await db.query(
+    await conn.query(
       "UPDATE purchase_orders SET qty_in = qty_in + ? WHERE id = ?",
-      [quantity, po_id],
+      [qty, po_id],
     );
 
     // 2. Update carton_qty di tabel po_colors secara spesifik jika color_id dikirim
     if (color_id) {
-      await db.query(
+      await conn.query(
         "UPDATE po_colors SET carton_qty = carton_qty + ? WHERE id = ?",
-        [quantity, color_id],
+        [qty, color_id],
       );
     }
 
     // 3. Rekam jejak di carton_movements
-    await db.query(
+    await conn.query(
       "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by, color_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
       [
         po_id,
         "IN",
-        quantity,
+        qty,
         "Karton Masuk",
         notes || "",
         recorded_by || null,
@@ -1206,16 +1228,26 @@ app.post("/api/cartons/in", authenticateToken, async (req, res) => {
       ],
     );
 
+    await conn.commit();
+
     await recordLog(
       req.user.username,
       "CARTON_IN",
-      `Mencatat ${quantity} karton masuk untuk PO ID #${po_id}${color_id ? ` (Color ID #${color_id})` : ""}`,
+      `Mencatat ${qty} karton masuk untuk PO ID #${po_id}${color_id ? ` (Color ID #${color_id})` : ""}`,
     );
 
-    res.json({ success: true, message: "Karton masuk berhasil dicatat" });
+    res.json({
+      success: true,
+      message: `${qty} karton masuk ${colorCode ? `(COL ${colorCode}) ` : ""}berhasil dicatat.`,
+    });
   } catch (err) {
+    await conn.rollback().catch(() => {});
     console.error("Error carton in:", err);
-    res.status(500).json({ error: "Gagal mencatat karton masuk" });
+    res
+      .status(500)
+      .json({ error: "Gagal mencatat karton masuk. Data tidak tersimpan." });
+  } finally {
+    conn.release();
   }
 });
 
@@ -1228,26 +1260,52 @@ app.post("/api/cartons/out", authenticateToken, async (req, res) => {
   if (!po_id || !qty || qty <= 0) {
     return res
       .status(400)
-      .json({ error: "po_id dan quantity (> 0) wajib diisi" });
+      .json({ error: "PO dan jumlah karton (> 0) wajib diisi" });
   }
 
+  const conn = await db.getConnection();
   try {
+    await conn.beginTransaction();
+
+    // 0. Validasi: color_id (jika dikirim) harus milik po_id, dan stok fisiknya cukup
+    let colorCode = null;
+    if (color_id) {
+      const [colorRows] = await conn.query(
+        "SELECT id, color_code, carton_qty FROM po_colors WHERE id = ? AND po_id = ? FOR UPDATE",
+        [color_id, po_id],
+      );
+      if (colorRows.length === 0) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: "Warna (color) yang dipilih tidak milik PO ini. Periksa kembali.",
+        });
+      }
+      const fisik = Number(colorRows[0].carton_qty) || 0;
+      if (fisik < qty) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: `Fisik warna ${colorRows[0].color_code} hanya ${fisik} karton, tidak cukup untuk keluar ${qty} karton.`,
+        });
+      }
+      colorCode = colorRows[0].color_code;
+    }
+
     // 1. Update total qty_out di tabel purchase_orders
-    await db.query(
+    await conn.query(
       "UPDATE purchase_orders SET qty_out = qty_out + ? WHERE id = ?",
       [qty, po_id],
     );
 
     // 2. Kurangi carton_qty di tabel po_colors secara spesifik jika color_id dikirim
     if (color_id) {
-      await db.query(
+      await conn.query(
         "UPDATE po_colors SET carton_qty = GREATEST(0, carton_qty - ?) WHERE id = ?",
         [qty, color_id],
       );
     }
 
     // 3. Rekam jejak di carton_movements
-    await db.query(
+    await conn.query(
       "INSERT INTO carton_movements (po_id, type, quantity, reason, notes, recorded_by, color_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
       [
         po_id,
@@ -1260,16 +1318,26 @@ app.post("/api/cartons/out", authenticateToken, async (req, res) => {
       ],
     );
 
+    await conn.commit();
+
     await recordLog(
       req.user.username,
       "CARTON_OUT",
       `Mencatat ${qty} karton keluar ke Finishing PA3 untuk PO ID #${po_id}${color_id ? ` (Color ID #${color_id})` : ""}`,
     );
 
-    res.json({ success: true, message: "Karton keluar berhasil dicatat" });
+    res.json({
+      success: true,
+      message: `${qty} karton keluar ${colorCode ? `(COL ${colorCode}) ` : ""}berhasil dicatat.`,
+    });
   } catch (err) {
+    await conn.rollback().catch(() => {});
     console.error("Error carton out:", err);
-    res.status(500).json({ error: "Gagal mencatat karton keluar" });
+    res
+      .status(500)
+      .json({ error: "Gagal mencatat karton keluar. Data tidak tersimpan." });
+  } finally {
+    conn.release();
   }
 });
 

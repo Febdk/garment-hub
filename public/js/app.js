@@ -1726,6 +1726,14 @@ const app = createApp({
         }
         return true;
       });
+
+      // Urutkan: Ready to Ship paling atas, sisanya tetap urutan id DESC
+      return [...filtered].sort((a, b) => {
+        const aReady = a.status === "Ready to Ship" ? 0 : 1;
+        const bReady = b.status === "Ready to Ship" ? 0 : 1;
+        if (aReady !== bReady) return aReady - bReady;
+        return (b.id || 0) - (a.id || 0);
+      });
     });
 
     const hasActiveFilters = computed(
