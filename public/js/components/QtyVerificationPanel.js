@@ -196,8 +196,13 @@ export default {
         <button
           type="button"
           @click="isMobileSheetOpen = true"
-          style="bottom: max(1rem, env(safe-area-inset-bottom, 0px));"
-          class="fixed left-4 z-40 flex items-center gap-2 pl-3 pr-3.5 py-2.5 rounded-full shadow-lg border text-white font-bold text-xs transition-transform active:scale-95"
+          :style="{
+            right: 'max(1rem, env(safe-area-inset-right, 0px))',
+            bottom: isAdminMode
+              ? 'max(5.25rem, calc(4.25rem + env(safe-area-inset-bottom, 0px)))'
+              : 'max(1rem, env(safe-area-inset-bottom, 0px))',
+          }"
+          class="fixed z-40 flex items-center gap-2 pl-3 pr-3.5 py-2.5 rounded-full shadow-lg border text-white font-bold text-xs transition-transform active:scale-95"
           :class="isAdminMode
             ? 'bg-amber-600 hover:bg-amber-500 border-amber-400/50 shadow-amber-900/30'
             : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400/50 shadow-emerald-900/30'"
