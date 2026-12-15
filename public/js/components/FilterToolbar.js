@@ -32,20 +32,15 @@ export default {
       return count;
     });
 
-    const isFiltersVisible = computed(() => {
-      return isFilterExpanded.value || activeFilterCount.value > 0;
-    });
-
     return {
       STATUS_OPTIONS,
       isFilterExpanded,
       activeFilterCount,
-      isFiltersVisible,
     };
   },
   template: `
     <section class="filter-toolbar" aria-label="Filter purchase order">
-      <!-- Search Input & Mobile Filter Toggle -->
+      <!-- Search Input & Filter Dropdown Toggle -->
       <div class="flex items-center gap-2 w-full">
         <label class="search-field flex-1">
           <span class="sr-only">Cari purchase order</span>
@@ -61,28 +56,39 @@ export default {
           />
         </label>
 
-        <!-- Tombol Buka/Tutup Filter Khusus di HP -->
+        <!-- Tombol Buka/Tutup Dropdown Filter -->
         <button
           type="button"
           @click="isFilterExpanded = !isFilterExpanded"
-          class="md:hidden flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-ink-200 dark:border-ink-700 bg-paper-50 dark:bg-ink-800 text-ink-700 dark:text-ink-200 text-xs font-semibold shrink-0 min-h-[44px]"
-          :class="{ 'border-hazard-500 text-hazard-600 dark:text-hazard-400 font-bold': activeFilterCount > 0 }"
+          :aria-expanded="isFilterExpanded"
+          class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-ink-200 dark:border-ink-700 bg-paper-50 dark:bg-ink-800 text-ink-700 dark:text-ink-200 text-xs font-semibold shrink-0 min-h-[44px] hover:border-blue-400 transition-colors cursor-pointer"
+          :class="{ 'border-blue-500 text-blue-600 dark:text-blue-400 font-bold bg-blue-50/70 dark:bg-blue-950/40': isFilterExpanded || activeFilterCount > 0 }"
           aria-label="Filter lanjutan"
         >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
           </svg>
-          <span>Filter</span>
-          <span v-if="activeFilterCount > 0" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-hazard-500 text-white text-[10px] font-bold">
+          <span class="hidden sm:inline">Filter</span>
+          <span v-if="activeFilterCount > 0" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold">
             {{ activeFilterCount }}
           </span>
+          <svg
+            class="w-3.5 h-3.5 transition-transform duration-200"
+            :class="{ 'rotate-180': isFilterExpanded }"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+          </svg>
         </button>
       </div>
 
-      <!-- Filter Controls: Default terlihat di desktop, di HP hanya tampil jika di-expand atau ada filter aktif -->
+      <!-- Dropdown Filter Khusus (Muncul saat tombol Filter diklik) -->
       <div
-        class="filter-controls"
-        :class="[ isFiltersVisible ? 'grid' : 'hidden md:grid' ]"
+        v-if="isFilterExpanded"
+        class="filter-controls mt-3 pt-3 border-t border-blue-200/70 dark:border-blue-800/50"
       >
         <label class="filter-field">
           <span>Buyer</span>
