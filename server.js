@@ -1033,9 +1033,155 @@ app.delete(
         "DELETE_PO",
         `Menghapus PO ID #${req.params.id}`,
       );
-      res.json({ message: "PO Berhasil Dihapus!" });
+    res.json({ message: "PO Berhasil Dihapus!" });
+  } catch (err) {
+    sendServerError(res, err, "DELETE /api/po/:id");
+  }
+},
+);
+
+// ── Aksi Massal: Ubah Status Banyak PO Sekaligus (Admin Only) ────────
+app.post(
+  "/api/po/bulk-status",
+  authenticateToken,
+  authorizeRole("Admin", "admin"),
+  async (req, res) => {
+    const { ids, status } = req.body || {};
+    const nextStatus = clean(status);
+    const validIds = Array.isArray(ids)
+      ? [...new Set(ids.map((id) => parseInt(id, 10)).filter((n) => n > 0))]
+      : [];
+
+    if (validIds.length === 0) {
+      return res.status(400).json({ error: "Pilih minimal 1 PO." });
+    }
+    if (!nextStatus) {
+      return res.status(400).json({ error: "Status tujuan wajib dipilih." });
+    }
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [existingRows] = await conn.query(
+        "SELECT id, po_number, status FROM purchase_orders WHERE id IN (?) FOR UPDATE",
+        [validIds],
+      );
+      if (existingRows.length === 0) {
+        await conn.rollback();
+        return res.status(404).json({ error: "PO tidak ditemukan." });
+      }
+
+      const targetIds = existingRows.map((r) => r.id);
+      const actorName = req.user.full_name || req.user.username;
+
+      let query = "UPDATE purchase_orders SET status = ?";
+      const params = [nextStatus];
+
+      if (nextStatus === "Inspection Internal") {
+        query +=
+          ", inspection_internal_by = COALESCE(inspection_internal_by, 'Tim Inspection Internal'), inspection_internal_at = COALESCE(inspection_internal_at, NOW())";
+      } else if (nextStatus === "Inspection External") {
+        query +=
+          ", inspection_external_by = COALESCE(inspection_external_by, 'Tim Auditor External'), inspection_external_at = COALESCE(inspection_external_at, NOW())";
+      }
+
+      if (nextStatus === "Shipped / Exported") {
+        query +=
+          ", shipped_at = COALESCE(shipped_at, NOW()), shipped_by = COALESCE(shipped_by, ?)";
+        params.push(actorName);
+      } else if (nextStatus !== "Archived") {
+        query += ", shipped_at = NULL, shipped_by = NULL";
+      }
+
+      query += " WHERE id IN (?)";
+      params.push(targetIds);
+
+      await conn.query(query, params);
+      await conn.commit();
+
+      const poSummary = existingRows
+        .slice(0, 10)
+        .map((r) => r.po_number)
+        .join(", ");
+      const extraCount =
+        existingRows.length > 10 ? ` (+${existingRows.length - 10} lainnya)` : "";
+
+      await recordLog(
+        req.user.username,
+        "BULK_UPDATE_STATUS",
+        `Ubah status massal ${existingRows.length} PO -> ${nextStatus} (${poSummary}${extraCount})`,
+      );
+
+      res.json({
+        success: true,
+        updated: existingRows.length,
+        message: `${existingRows.length} PO berhasil diubah menjadi ${nextStatus}.`,
+      });
     } catch (err) {
-      sendServerError(res, err, "DELETE /api/po/:id");
+      await conn.rollback().catch(() => {});
+      sendServerError(res, err, "POST /api/po/bulk-status");
+    } finally {
+      conn.release();
+    }
+  },
+);
+
+// ── Aksi Massal: Hapus Banyak PO Sekaligus (Admin Only) ──────────────
+app.post(
+  "/api/po/bulk-delete",
+  authenticateToken,
+  authorizeRole("Admin", "admin"),
+  async (req, res) => {
+    const { ids } = req.body || {};
+    const validIds = Array.isArray(ids)
+      ? [...new Set(ids.map((id) => parseInt(id, 10)).filter((n) => n > 0))]
+      : [];
+
+    if (validIds.length === 0) {
+      return res.status(400).json({ error: "Pilih minimal 1 PO untuk dihapus." });
+    }
+
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+
+      const [existingRows] = await conn.query(
+        "SELECT id, po_number FROM purchase_orders WHERE id IN (?) FOR UPDATE",
+        [validIds],
+      );
+      if (existingRows.length === 0) {
+        await conn.rollback();
+        return res.status(404).json({ error: "PO tidak ditemukan." });
+      }
+
+      const targetIds = existingRows.map((r) => r.id);
+      await conn.query("DELETE FROM purchase_orders WHERE id IN (?)", [targetIds]);
+      await conn.commit();
+
+      const poSummary = existingRows
+        .slice(0, 10)
+        .map((r) => r.po_number)
+        .join(", ");
+      const extraCount =
+        existingRows.length > 10 ? ` (+${existingRows.length - 10} lainnya)` : "";
+
+      await recordLog(
+        req.user.username,
+        "BULK_DELETE_PO",
+        `Hapus massal ${existingRows.length} PO (${poSummary}${extraCount})`,
+      );
+
+      res.json({
+        success: true,
+        deleted: existingRows.length,
+        message: `${existingRows.length} PO berhasil dihapus permanen.`,
+      });
+    } catch (err) {
+      await conn.rollback().catch(() => {});
+      sendServerError(res, err, "POST /api/po/bulk-delete");
+    } finally {
+      conn.release();
     }
   },
 );

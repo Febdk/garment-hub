@@ -344,6 +344,13 @@
                   @export-excel="exportToExcel"
                   @print-pdf="printReport"
                   @open-drawer="openPoDrawer"
+                  @bulk-success="
+                    (msg) => {
+                      message = msg;
+                      fetchData();
+                      setTimeout(() => (message = ''), 4000);
+                    }
+                  "
                 ></po-table>
               </div>
             </div>

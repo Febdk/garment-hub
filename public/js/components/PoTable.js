@@ -4,6 +4,7 @@ import {
   getStatusBadge,
 } from "../utils.js";
 import { STATUS_OPTIONS } from "../constants.js";
+import { bulkUpdatePoStatus, bulkDeletePOs } from "../api.js";
 
 export default {
   name: "PoTable",
@@ -20,8 +21,9 @@ export default {
     "export-excel",
     "print-pdf",
     "open-drawer", // Event untuk membuka Drawer V6
+    "bulk-success",
   ],
-  setup(props) {
+  setup(props, { emit }) {
     const { ref, computed, watch } = Vue;
 
     // Helper untuk format tanggal ringkas (YYYY-MM-DD)
@@ -94,6 +96,138 @@ export default {
       },
     );
 
+    // ── Aksi Massal (Pilih Banyak PO) ──
+    const selectionMode = ref(false);
+    const selectedIds = ref([]);
+    const bulkTargetStatus = ref("");
+    const isBulkSubmitting = ref(false);
+    const showBulkDeleteConfirm = ref(false);
+    const bulkDeleteConfirmText = ref("");
+
+    const selectedSet = computed(() => new Set(selectedIds.value));
+
+    const visiblePagePOs = computed(() =>
+      props.pos.filter((_, idx) => inPage(idx)),
+    );
+
+    const isAllPageSelected = computed(() => {
+      if (visiblePagePOs.value.length === 0) return false;
+      return visiblePagePOs.value.every((po) => selectedSet.value.has(po.id));
+    });
+
+    const selectedPOs = computed(() =>
+      props.pos.filter((po) => selectedSet.value.has(po.id)),
+    );
+
+    const toggleSelectionMode = () => {
+      selectionMode.value = !selectionMode.value;
+      if (!selectionMode.value) {
+        selectedIds.value = [];
+        bulkTargetStatus.value = "";
+      }
+    };
+
+    const toggleSelectPO = (id) => {
+      if (selectedSet.value.has(id)) {
+        selectedIds.value = selectedIds.value.filter((x) => x !== id);
+      } else {
+        selectedIds.value = [...selectedIds.value, id];
+      }
+    };
+
+    const toggleSelectAllPage = () => {
+      const pageIds = visiblePagePOs.value.map((p) => p.id);
+      if (isAllPageSelected.value) {
+        const pageSet = new Set(pageIds);
+        selectedIds.value = selectedIds.value.filter((id) => !pageSet.has(id));
+      } else {
+        selectedIds.value = [...new Set([...selectedIds.value, ...pageIds])];
+      }
+    };
+
+    const selectAllFiltered = () => {
+      selectedIds.value = props.pos.map((p) => p.id);
+    };
+
+    const clearSelection = () => {
+      selectedIds.value = [];
+      bulkTargetStatus.value = "";
+    };
+
+    // Bersihkan ID yang sudah tidak ada di list atau saat pindah sub-tab
+    watch(
+      () => props.activeSubTab,
+      () => {
+        selectionMode.value = false;
+        clearSelection();
+      },
+    );
+    watch(
+      () => props.pos,
+      (list) => {
+        const valid = new Set((list || []).map((p) => p.id));
+        selectedIds.value = selectedIds.value.filter((id) => valid.has(id));
+      },
+    );
+
+    const applyBulkStatus = async (statusOverride) => {
+      const nextStatus = statusOverride || bulkTargetStatus.value;
+      if (!nextStatus || selectedIds.value.length === 0) return;
+      if (
+        !confirm(
+          `Ubah status ${selectedIds.value.length} PO terpilih menjadi "${nextStatus}"?`,
+        )
+      ) {
+        return;
+      }
+
+      isBulkSubmitting.value = true;
+      try {
+        const res = await bulkUpdatePoStatus(selectedIds.value, nextStatus);
+        const data = await res.json();
+        if (res.ok) {
+          selectionMode.value = false;
+          clearSelection();
+          emit("bulk-success", data.message);
+        } else {
+          alert("Gagal: " + (data.error || "Tidak dapat memperbarui status."));
+        }
+      } catch (e) {
+        console.error("Error bulk status:", e);
+        alert("Terjadi kesalahan koneksi server.");
+      } finally {
+        isBulkSubmitting.value = false;
+      }
+    };
+
+    const openBulkDeleteModal = () => {
+      if (selectedIds.value.length === 0) return;
+      bulkDeleteConfirmText.value = "";
+      showBulkDeleteConfirm.value = true;
+    };
+
+    const confirmBulkDelete = async () => {
+      if (bulkDeleteConfirmText.value.trim().toUpperCase() !== "HAPUS") return;
+      isBulkSubmitting.value = true;
+      try {
+        const res = await bulkDeletePOs(selectedIds.value);
+        const data = await res.json();
+        if (res.ok) {
+          showBulkDeleteConfirm.value = false;
+          selectionMode.value = false;
+          clearSelection();
+          emit("bulk-success", data.message);
+        } else {
+          alert("Gagal: " + (data.error || "Tidak dapat menghapus PO."));
+        }
+      } catch (e) {
+        console.error("Error bulk delete:", e);
+        alert("Terjadi kesalahan koneksi server.");
+      } finally {
+        isBulkSubmitting.value = false;
+      }
+    };
+
     const getQtyBadge = (poId) => {
       const list = (props.qtyVerifications || []).filter((v) => v.po_id === poId);
       if (list.some((v) => v.status === "pending_admin")) {
@@ -121,6 +255,23 @@ export default {
       inPage,
       setPage,
       onSizeChange,
+      selectionMode,
+      selectedIds,
+      selectedSet,
+      selectedPOs,
+      isAllPageSelected,
+      bulkTargetStatus,
+      isBulkSubmitting,
+      showBulkDeleteConfirm,
+      bulkDeleteConfirmText,
+      toggleSelectionMode,
+      toggleSelectPO,
+      toggleSelectAllPage,
+      selectAllFiltered,
+      clearSelection,
+      applyBulkStatus,
+      openBulkDeleteModal,
+      confirmBulkDelete,
     };
   },
   template: `
@@ -140,7 +291,21 @@ export default {
             <p class="text-xs font-mono text-ink-400 font-semibold">Total: {{ pos.length }} Record</p>
           </div>
 
-          <div class="flex items-center gap-2 no-print">
+          <div class="flex flex-wrap items-center gap-2 no-print">
+            <button
+              type="button"
+              @click="toggleSelectionMode"
+              class="px-3 py-1.5 rounded-xl font-mono text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer border"
+              :class="selectionMode
+                ? 'bg-blue-600 text-white border-blue-600 hover:bg-blue-700'
+                : 'bg-blue-50 hover:bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300 border-blue-300 dark:border-blue-700'"
+              title="Pilih banyak PO sekaligus untuk ubah status / shipment / hapus"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+              </svg>
+              <span>{{ selectionMode ? 'Batal Pilih' : 'Pilih Banyak' }}</span>
+            </button>
             <button @click="$emit('export-excel')" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 rounded-xl font-mono text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer" title="Export Rekap PO ke Excel (.xlsx)">
               <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" fill="currentColor" viewBox="0 0 20 20">
                 <path fill-rule="evenodd" d="M3 4a1 1 0 011-1h12a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V4zm2 2v2h3V6H5zm5 0v2h5V6h-5zm-5 4v2h3v-2H5zm5 0v2h5v-2h-5zm-5 4v2h3v-2H5zm5 0v2h5v-2h-5z" clip-rule="evenodd" />
@@ -160,6 +325,15 @@ export default {
           <table class="po-table w-full text-left border-collapse text-xs font-mono">
             <thead>
               <tr class="bg-paper-50 dark:bg-ink-900/60 border-b border-ink-200 dark:border-ink-600 text-[10px] font-mono font-bold text-ink-400 uppercase tracking-wider">
+                <th v-if="selectionMode" class="p-2.5 w-10 text-center no-print">
+                  <input
+                    type="checkbox"
+                    :checked="isAllPageSelected"
+                    @change="toggleSelectAllPage"
+                    class="w-4 h-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    aria-label="Pilih semua PO di halaman ini"
+                  />
+                </th>
                 <th class="p-2.5">Buyer / PO &amp; Style</th>
                 <th class="p-2.5">Ex-Fty Date / Shipment</th>
                 <th class="p-2.5">Breakdown Warna</th>
@@ -169,9 +343,26 @@ export default {
             </thead>
             <tbody class="divide-y divide-ink-100 dark:divide-ink-700/60 text-xs">
               <tr v-if="pos.length === 0">
-                <td colspan="5" class="p-6 text-center text-ink-400 font-mono">Tidak ada data PO yang sesuai.</td>
+                <td :colspan="selectionMode ? 6 : 5" class="p-6 text-center text-ink-400 font-mono">Tidak ada data PO yang sesuai.</td>
               </tr>
-              <tr v-for="(po, idx) in pos" :key="po.id" :class="{ 'page-hidden': !inPage(idx) }" class="po-row hover:bg-paper-50/80 dark:hover:bg-ink-700/20 transition align-top">
+              <tr
+                v-for="(po, idx) in pos"
+                :key="po.id"
+                :class="[
+                  { 'page-hidden': !inPage(idx) },
+                  selectionMode && selectedSet.has(po.id) ? 'bg-blue-50/70 dark:bg-blue-950/30' : ''
+                ]"
+                class="po-row hover:bg-paper-50/80 dark:hover:bg-ink-700/20 transition align-top"
+              >
+                <td v-if="selectionMode" class="p-2.5 text-center align-middle no-print">
+                  <input
+                    type="checkbox"
+                    :checked="selectedSet.has(po.id)"
+                    @change="toggleSelectPO(po.id)"
+                    class="w-4 h-4 rounded border-ink-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    :aria-label="'Pilih PO ' + po.po_number"
+                  />
+                </td>
                 <td class="p-2.5 space-y-0.5">
                   <div class="flex items-center gap-1.5">
                     <img v-if="po.buyer_logo" :src="po.buyer_logo" class="w-4 h-4 object-contain no-print" @error="$event.target.style.display='none'" />
@@ -321,6 +512,149 @@ export default {
             <button type="button" :disabled="page === 1" @click="setPage(page - 1)" class="pager-btn">&lsaquo;</button>
             <button v-for="n in pageNumbers" :key="n" type="button" @click="setPage(n)" :class="n === page ? 'pager-btn pager-active' : 'pager-btn'">{{ n }}</button>
             <button type="button" :disabled="page === totalPages" @click="setPage(page + 1)" class="pager-btn">&rsaquo;</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- BAR AKSI MASSAL MENGAMBANG -->
+      <div
+        v-if="selectionMode && selectedIds.length > 0"
+        style="bottom: max(1rem, env(safe-area-inset-bottom, 0px));"
+        class="fixed left-1/2 -translate-x-1/2 z-[48] w-[calc(100%-1.5rem)] max-w-3xl rounded-2xl border border-blue-400/50 dark:border-blue-600/60 bg-gray-900/95 text-white shadow-2xl backdrop-blur-md p-3 space-y-2.5 no-print"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="px-2.5 py-1 rounded-full bg-blue-600 font-bold text-white">
+              {{ selectedIds.length }} PO dipilih
+            </span>
+            <button
+              v-if="pos.length > selectedIds.length"
+              type="button"
+              @click="selectAllFiltered"
+              class="text-blue-300 hover:text-blue-200 underline font-semibold cursor-pointer"
+            >
+              Pilih semua ({{ pos.length }})
+            </button>
+            <button
+              type="button"
+              @click="clearSelection"
+              class="text-gray-400 hover:text-white underline cursor-pointer"
+            >
+              Kosongkan
+            </button>
+          </div>
+          <button
+            type="button"
+            @click="toggleSelectionMode"
+            class="text-gray-400 hover:text-white text-[11px] font-bold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            :disabled="isBulkSubmitting"
+            @click="applyBulkStatus('Shipped / Exported')"
+            class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+          >
+            Tandai Shipped
+          </button>
+
+          <button
+            type="button"
+            :disabled="isBulkSubmitting"
+            @click="applyBulkStatus('Archived')"
+            class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+          >
+            Arsipkan
+          </button>
+
+          <div class="flex items-center gap-1.5 flex-1 min-w-[190px]">
+            <select
+              v-model="bulkTargetStatus"
+              :disabled="isBulkSubmitting"
+              class="flex-1 bg-gray-800 border border-gray-600 text-white text-xs rounded-xl px-2.5 py-2 focus:ring-1 focus:ring-blue-500"
+            >
+              <option value="" disabled>-- Pilih status lain --</option>
+              <option v-for="s in STATUS_OPTIONS" :key="'bs-' + s" :value="s">{{ s }}</option>
+            </select>
+            <button
+              type="button"
+              :disabled="isBulkSubmitting || !bulkTargetStatus"
+              @click="applyBulkStatus()"
+              class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer shrink-0"
+            >
+              Terapkan
+            </button>
+          </div>
+
+          <button
+            type="button"
+            :disabled="isBulkSubmitting"
+            @click="openBulkDeleteModal"
+            class="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+          >
+            Hapus ({{ selectedIds.length }})
+          </button>
+        </div>
+      </div>
+
+      <!-- MODAL KONFIRMASI HAPUS MASSAL -->
+      <div
+        v-if="showBulkDeleteConfirm"
+        class="fixed inset-0 z-[80] flex items-center justify-center p-4 no-print"
+      >
+        <div
+          class="absolute inset-0 bg-black/70 backdrop-blur-sm"
+          @click="showBulkDeleteConfirm = false"
+        ></div>
+        <div class="modal-panel relative w-full max-w-md rounded-2xl bg-white dark:bg-gray-800 border border-rose-500/40 shadow-2xl overflow-hidden">
+          <div class="px-4 py-3 bg-rose-950/90 border-b border-rose-800 flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">Konfirmasi Hapus Massal ({{ selectedIds.length }} PO)</h3>
+            <button type="button" @click="showBulkDeleteConfirm = false" class="text-rose-200 hover:text-white p-1">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
+          <div class="p-4 space-y-3 text-xs font-mono">
+            <p class="text-rose-700 dark:text-rose-300 font-semibold leading-relaxed">
+              Tindakan ini akan <b>menghapus permanen</b> {{ selectedIds.length }} PO beserta breakdown warna dan riwayat kartonnya:
+            </p>
+            <div class="max-h-32 overflow-y-auto rounded-xl bg-gray-100 dark:bg-gray-900 p-2.5 space-y-1 border border-gray-200 dark:border-gray-700">
+              <div v-for="p in selectedPOs" :key="'bd-' + p.id" class="text-ink-800 dark:text-gray-200">
+                • <b>{{ p.po_number }}</b> ({{ p.buyer }})
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-ink-600 dark:text-gray-300 mb-1">
+                Ketik <span class="text-rose-600 dark:text-rose-400">HAPUS</span> untuk melanjutkan:
+              </label>
+              <input
+                v-model="bulkDeleteConfirmText"
+                type="text"
+                placeholder="HAPUS"
+                class="w-full rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-ink-900 dark:text-white"
+              />
+            </div>
+          </div>
+          <div class="px-4 py-3 bg-gray-50 dark:bg-gray-900/60 border-t border-gray-200 dark:border-gray-700 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              @click="showBulkDeleteConfirm = false"
+              :disabled="isBulkSubmitting"
+              class="min-h-[42px] rounded-xl bg-gray-200 dark:bg-gray-700 text-ink-800 dark:text-white font-bold text-xs"
+            >
+              Batal
+            </button>
+            <button
+              type="button"
+              @click="confirmBulkDelete"
+              :disabled="isBulkSubmitting || bulkDeleteConfirmText.trim().toUpperCase() !== 'HAPUS'"
+              class="min-h-[42px] rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs disabled:opacity-40"
+            >
+              {{ isBulkSubmitting ? 'Menghapus...' : 'Hapus Permanen' }}
+            </button>
           </div>
         </div>
       </div>

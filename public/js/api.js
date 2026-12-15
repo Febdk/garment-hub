@@ -202,3 +202,21 @@ export const acknowledgeQtyVerification = (id) =>
     method: "PUT",
     headers: getAuthHeaders(),
   });
+
+// =========================================================================
+// API AKSI MASSAL PO (Admin Only)
+// =========================================================================
+
+export const bulkUpdatePoStatus = (ids, status) =>
+  authFetch("/api/po/bulk-status", {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ ids, status }),
+  });
+
+export const bulkDeletePOs = (ids) =>
+  authFetch("/api/po/bulk-delete", {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ ids }),
+  });
