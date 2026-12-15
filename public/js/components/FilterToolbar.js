@@ -101,12 +101,12 @@ export default {
         </label>
 
         <label class="filter-field">
-          <span>Tanggal Form</span>
+          <span>Dari Tanggal</span>
           <input type="date" :value="dateFrom" @input="$emit('update:date-from', $event.target.value)" />
         </label>
 
         <label class="filter-field">
-          <span>Tanggal To</span>
+          <span>Sampai Tanggal</span>
           <input type="date" :value="dateTo" @input="$emit('update:date-to', $event.target.value)" />
         </label>
 
