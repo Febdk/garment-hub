@@ -124,13 +124,10 @@
         <!-- Dashboard intro -->
         <section class="dashboard-intro no-print">
           <div>
-            <p class="dashboard-eyebrow" style="font-weight: 700;">
-              <strong>{{ isAdmin ? 'OPERATIONS ADMIN' : 'OPERATIONS HELPER' }}</strong>
-            </p>
-            <h1 class="dashboard-title" style="font-weight: 700;">
-              <strong>{{ isAdmin ? (activeTab === 'admin' ? 'KONTROL PURCHASE ORDER' : 'Operasional penempatan gudang') : 'Operasional penempatan gudang' }}</strong>
+            <p class="dashboard-eyebrow">{{ isAdmin ? 'OPERATIONS ADMIN' : 'HELPER OPERATIONS' }}</p>
+            <h1 class="dashboard-title">
+              {{ isAdmin ? (activeTab === 'admin' ? 'KONTROL PURCHASE ORDER' : 'Operasional penempatan gudang') : 'Operasional penempatan gudang' }}
             </h1>
-          </div>
             <p class="dashboard-copy">
               {{ isAdmin ? 'Pantau PO, inspeksi, karton, shipment dan aktivitas gudang dari satu workspace.' : 'Cari PO, perbarui lokasi rak dan pantau pergerakan karton dengan cepat.' }}
             </p>
