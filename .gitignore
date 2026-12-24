@@ -30,3 +30,6 @@ build/
 
 # ── PM2 ─────────────────────────────────────────────────
 ecosystem.config.js
+
+# ── Temporary local test files ──────────────────────────
+.tmp/

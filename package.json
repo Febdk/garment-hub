@@ -1,13 +1,27 @@
 {
   "name": "garment-hub",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "2.0.0",
+  "description": "WMS dan monitoring Purchase Order Garment Hub (Mon-FG)",
+  "main": "src/server.js",
+  "private": true,
   "scripts": {
-    "start": "node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "db:migrate": "node src/db/migrate.js",
+    "db:seed": "node src/db/seed.js",
+    "db:setup": "npm run db:migrate && npm run db:seed",
+    "test": "node --test",
+    "test:unit": "node --test tests/unit/cartonStock.test.js tests/unit/validators.test.js",
+    "test:integration": "node --test tests/integration/app.test.js tests/integration/database-flow.test.js tests/integration/migration-legacy.test.js"
   },
-  "keywords": [],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "wms",
+    "garment",
+    "purchase-order"
+  ],
   "author": "",
   "license": "ISC",
   "dependencies": {

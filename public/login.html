@@ -608,58 +608,33 @@
 
         setLoading(true);
 
-        // Fallback multi-endpoint (Local Express / Railway Production)
-        const isLocal =
-          window.location.hostname === "localhost" ||
-          window.location.hostname === "127.0.0.1";
-        const endpoints = isLocal
-          ? [
-              "/api/login",
-              "https://garment-hub-production-c0a6.up.railway.app/api/login",
-            ]
-          : [
-              "https://garment-hub-production-c0a6.up.railway.app/api/login",
-              "/api/login",
-            ];
-
+        // Same-origin: Express lokal atau Netlify rewrite /api/* ke Railway API.
         let loggedIn = false;
         let errMsg =
           "Koneksi ke server gagal. Pastikan jaringan atau server aktif.";
 
-        for (const url of endpoints) {
-          try {
-            const res = await fetch(url, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ username, password }),
-            });
+        try {
+          const res = await fetch("/api/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password }),
+          });
+          const data = await res.json().catch(() => ({}));
 
-            const data = await res.json().catch(() => ({}));
+          if (res.ok && data.token) {
+            loggedIn = true;
+            localStorage.setItem("gcwh_token", data.token);
+            localStorage.setItem("gcwh_user", JSON.stringify(data.user));
+            showSuccess();
 
-            if (res.ok && data.token) {
-              loggedIn = true;
-              localStorage.setItem("gcwh_token", data.token);
-              localStorage.setItem("gcwh_user", JSON.stringify(data.user));
-              showSuccess();
-
-              setTimeout(() => {
-                window.location.href = "/index.html";
-              }, 700);
-              break;
-            } else {
-              errMsg = data.error || "Username atau password salah.";
-              // Jika server merespons dengan 400/401/429 dsb, jangan fallback ke endpoint lain
-              if (
-                res.status === 400 ||
-                res.status === 401 ||
-                res.status === 429
-              ) {
-                break;
-              }
-            }
-          } catch (err) {
-            console.warn("Gagal mencoba login ke " + url, err);
+            setTimeout(() => {
+              window.location.href = "/index.html";
+            }, 700);
+          } else {
+            errMsg = data.error || "Username atau password salah.";
           }
+        } catch (err) {
+          console.warn("Gagal login ke server", err);
         }
 
         if (!loggedIn) {

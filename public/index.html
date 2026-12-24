@@ -124,12 +124,18 @@
         <!-- Dashboard intro -->
         <section class="dashboard-intro no-print">
           <div>
-            <p class="dashboard-eyebrow">{{ isAdmin ? 'ADMIN OPERASIONAL' : 'HALPER OPERASIONAL' }}</p>
+            <p class="dashboard-eyebrow">
+              {{ isAdmin ? 'ADMIN OPERASIONAL' : 'HALPER OPERASIONAL' }}
+            </p>
             <h1 class="dashboard-title">
-              {{ isAdmin ? (activeTab === 'admin' ? 'KONTROL PURCHASE ORDER' : 'Operasional penempatan gudang') : 'Operasional penempatan gudang' }}
+              {{ isAdmin ? (activeTab === 'admin' ? 'KONTROL PURCHASE ORDER' :
+              'Operasional penempatan gudang') : 'Operasional penempatan gudang'
+              }}
             </h1>
             <p class="dashboard-copy font-bold">
-              {{ isAdmin ? 'Pantau PO, inspeksi, karton, shipment dan aktivitas gudang dari satu workspace.' : 'Cari PO, perbarui lokasi rak dan pantau pergerakan karton dengan cepat.' }}
+              {{ isAdmin ? 'Pantau PO, inspeksi, karton, shipment dan aktivitas
+              gudang dari satu workspace.' : 'Cari PO, perbarui lokasi rak dan
+              pantau pergerakan karton dengan cepat.' }}
             </p>
           </div>
           <div class="dashboard-status">
@@ -151,14 +157,39 @@
             role="status"
           >
             <span class="notification-banner__icon" aria-hidden="true">
-              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7" />
+              <svg
+                class="w-3.5 h-3.5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2.5"
+                  d="M5 13l4 4L19 7"
+                />
               </svg>
             </span>
             <span>{{ message }}</span>
-            <button @click="message = ''" class="notification-banner__close" aria-label="Tutup notifikasi">
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            <button
+              @click="message = ''"
+              class="notification-banner__close"
+              aria-label="Tutup notifikasi"
+            >
+              <svg
+                class="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M6 18L18 6M6 6l12 12"
+                />
               </svg>
             </button>
           </div>
@@ -183,7 +214,10 @@
             'workspace--single': activeTab !== 'admin' && criticalPOs.length === 0,
           }"
         >
-          <aside class="rail" v-if="activeTab === 'admin' || criticalPOs.length > 0">
+          <aside
+            class="rail"
+            v-if="activeTab === 'admin' || criticalPOs.length > 0"
+          >
             <div v-if="criticalPOs.length > 0" class="hidden lg:block no-print">
               <critical-panel
                 :critical-pos="criticalPOs"
@@ -250,8 +284,13 @@
             <div v-if="activeTab === 'helper'" class="space-y-4 no-print">
               <div class="section-heading">
                 <div>
-                  <h2 class="section-title">Tracking Posisi Karton &amp; Jumlah Fisik Karton</h2>
-                  <p class="section-copy">Pilih kartu PO untuk mencatat rak, karton masuk, atau melihat detail.</p>
+                  <h2 class="section-title">
+                    Tracking Posisi Karton &amp; Jumlah Fisik Karton
+                  </h2>
+                  <p class="section-copy">
+                    Pilih kartu PO untuk mencatat rak, karton masuk, atau
+                    melihat detail.
+                  </p>
                 </div>
                 <span class="section-count">{{ filteredPOs.length }} PO</span>
               </div>
@@ -262,15 +301,30 @@
               <!-- KONDISI KETIKA DATA KOSONG -->
               <div v-else-if="filteredPOs.length === 0" class="empty-state">
                 <span class="empty-state__mark" aria-hidden="true">
-                  <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" />
+                  <svg
+                    class="w-7 h-7"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.8"
+                      d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
+                    />
                   </svg>
                 </span>
                 <p class="empty-state__title">Tidak ada PO yang ditemukan</p>
                 <p class="empty-state__copy">
                   Coba ubah kata kunci pencarian atau filter buyer Anda.
                 </p>
-                <button v-if="hasActiveFilters" type="button" @click="resetFilters" class="btn-secondary">
+                <button
+                  v-if="hasActiveFilters"
+                  type="button"
+                  @click="resetFilters"
+                  class="btn-secondary"
+                >
                   Reset filter
                 </button>
               </div>
@@ -291,18 +345,52 @@
             <!-- TAB 2: ADMIN CONSOLE -->
             <div v-if="activeTab === 'admin'" class="space-y-4">
               <!-- ===== NAVIGASI SUB-TAB ADMIN ===== -->
-              <div class="subtab-bar no-print" role="tablist" aria-label="Kategori PO">
-                <button type="button" role="tab" :aria-selected="adminSubTab === 'active'" @click="adminSubTab = 'active'" :class="['subtab', { 'is-active': adminSubTab === 'active' }]">
-                  <span>Active</span><span class="subtab__count">{{ activePOsCount || 0 }}</span>
+              <div
+                class="subtab-bar no-print"
+                role="tablist"
+                aria-label="Kategori PO"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="adminSubTab === 'active'"
+                  @click="adminSubTab = 'active'"
+                  :class="['subtab', { 'is-active': adminSubTab === 'active' }]"
+                >
+                  <span>Active</span
+                  ><span class="subtab__count">{{ activePOsCount || 0 }}</span>
                 </button>
-                <button type="button" role="tab" :aria-selected="adminSubTab === 'overdue'" @click="adminSubTab = 'overdue'" :class="['subtab', 'subtab--danger', { 'is-active': adminSubTab === 'overdue' }]">
-                  <span>Overdue</span><span class="subtab__count">{{ overduePOsCount || 0 }}</span>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="adminSubTab === 'overdue'"
+                  @click="adminSubTab = 'overdue'"
+                  :class="['subtab', 'subtab--danger', { 'is-active': adminSubTab === 'overdue' }]"
+                >
+                  <span>Overdue</span
+                  ><span class="subtab__count">{{ overduePOsCount || 0 }}</span>
                 </button>
-                <button type="button" role="tab" :aria-selected="adminSubTab === 'shipped'" @click="adminSubTab = 'shipped'" :class="['subtab', 'subtab--success', { 'is-active': adminSubTab === 'shipped' }]">
-                  <span>Shipped</span><span class="subtab__count">{{ shippedPOsCount || 0 }}</span>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="adminSubTab === 'shipped'"
+                  @click="adminSubTab = 'shipped'"
+                  :class="['subtab', 'subtab--success', { 'is-active': adminSubTab === 'shipped' }]"
+                >
+                  <span>Shipped</span
+                  ><span class="subtab__count">{{ shippedPOsCount || 0 }}</span>
                 </button>
-                <button type="button" role="tab" :aria-selected="adminSubTab === 'archive'" @click="adminSubTab = 'archive'" :class="['subtab', { 'is-active': adminSubTab === 'archive' }]">
-                  <span>Archive</span><span class="subtab__count">{{ archivedPOsCount || 0 }}</span>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="adminSubTab === 'archive'"
+                  @click="adminSubTab = 'archive'"
+                  :class="['subtab', { 'is-active': adminSubTab === 'archive' }]"
+                >
+                  <span>Archive</span
+                  ><span class="subtab__count"
+                    >{{ archivedPOsCount || 0 }}</span
+                  >
                 </button>
               </div>
               <!-- =================================== -->
@@ -311,11 +399,12 @@
                 <div>
                   <h2 class="section-title">Master purchase order</h2>
                   <p class="section-copy">
-                    {{ adminSubTab === 'shipped'
-                      ? `${filteredPOs.length} PO selesai shipment hari ini (otomatis pindah ke Archive besok).`
-                      : adminSubTab === 'archive'
-                        ? `${filteredPOs.length} arsip PO yang selesai shipment sebelum hari ini.`
-                        : `${filteredPOs.length} record pada kategori ini.` }}
+                    {{ adminSubTab === 'shipped' ? `${filteredPOs.length} PO
+                    selesai shipment hari ini (otomatis pindah ke Archive
+                    besok).` : adminSubTab === 'archive' ?
+                    `${filteredPOs.length} arsip PO yang selesai shipment
+                    sebelum hari ini.` : `${filteredPOs.length} record pada
+                    kategori ini.` }}
                   </p>
                 </div>
                 <button
@@ -324,8 +413,19 @@
                   @click="showBulkUploadModal = true"
                   class="btn-primary"
                 >
-                  <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                  <svg
+                    class="w-4 h-4 shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
+                    />
                   </svg>
                   <span>Upload massal</span>
                 </button>
@@ -513,17 +613,43 @@
     </div>
 
     <!-- Preloader -->
-    <div id="initial-loader" class="fixed inset-0 bg-paper-50 dark:bg-ink-900 flex flex-col items-center justify-center z-50 transition-opacity">
-      <div class="w-14 h-14 rounded-2xl shadow-md mb-3 overflow-hidden flex items-center justify-center">
-        <img src="./asset/mon-fg-icon.webp" alt="Mon-FG" class="w-full h-full object-cover" />
+    <div
+      id="initial-loader"
+      class="fixed inset-0 bg-paper-50 dark:bg-ink-900 flex flex-col items-center justify-center z-50 transition-opacity"
+    >
+      <div
+        class="w-14 h-14 rounded-2xl shadow-md mb-3 overflow-hidden flex items-center justify-center"
+      >
+        <img
+          src="./asset/mon-fg-icon.webp"
+          alt="Mon-FG"
+          class="w-full h-full object-cover"
+        />
       </div>
       <div class="text-sm font-bold text-ink-900 dark:text-white font-display">
         Mon-FG
       </div>
-      <div class="text-xs text-ink-400 font-mono mt-1.5 flex items-center gap-2">
-        <svg class="animate-spin w-3.5 h-3.5 text-hazard-500" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+      <div
+        class="text-xs text-ink-400 font-mono mt-1.5 flex items-center gap-2"
+      >
+        <svg
+          class="animate-spin w-3.5 h-3.5 text-hazard-500"
+          fill="none"
+          viewBox="0 0 24 24"
+        >
+          <circle
+            class="opacity-25"
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            stroke-width="4"
+          ></circle>
+          <path
+            class="opacity-75"
+            fill="currentColor"
+            d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+          ></path>
         </svg>
         <span>Memuat sistem gudang...</span>
       </div>

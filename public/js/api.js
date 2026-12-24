@@ -1,6 +1,6 @@
 // ── API Client dengan JWT Authorization Header ─────────────────────
-// Ganti URL di bawah ini dengan Domain Railway Backend kamu
-const API_BASE_URL = "https://garment-hub-production-c0a6.up.railway.app";
+// Same-origin: Express lokal atau Netlify rewrite /api/* ke Railway API.
+const API_BASE_URL = "";
 
 function getAuthHeaders() {
   const token = localStorage.getItem("gcwh_token");
@@ -13,22 +13,24 @@ function getAuthHeaders() {
 
 // Wrapper fetch yang otomatis handle 401/403 (token expired/invalid)
 async function authFetch(url, options = {}) {
-  if (!options.headers) {
-    options.headers = getAuthHeaders();
-  }
-  const res = await fetch(`${API_BASE_URL}${url}`, options);
+  const requestOptions = {
+    ...options,
+    headers: {
+      ...getAuthHeaders(),
+      ...(options.headers || {}),
+    },
+  };
+  const res = await fetch(`${API_BASE_URL}${url}`, requestOptions);
 
-  // Jika token expired/invalid, redirect ke login
-  if (res.status === 401 || res.status === 403) {
-    const data = await res.json().catch(() => ({}));
-    // Jangan redirect jika ini adalah login request itu sendiri
-    if (!url.includes("/api/login")) {
-      localStorage.removeItem("gcwh_token");
-      localStorage.removeItem("gcwh_user");
-      window.dispatchEvent(
-        new CustomEvent("gcwh-session-expired", { detail: data.error }),
-      );
-    }
+  // Hanya 401 (token hilang/expired) yang mengakhiri sesi.
+  // 403 tetap dikembalikan ke pemanggil karena bisa berarti role tidak diizinkan.
+  if (res.status === 401 && !url.includes("/api/login")) {
+    const data = await res.clone().json().catch(() => ({}));
+    localStorage.removeItem("gcwh_token");
+    localStorage.removeItem("gcwh_user");
+    window.dispatchEvent(
+      new CustomEvent("gcwh-session-expired", { detail: data.error }),
+    );
   }
 
   return res;

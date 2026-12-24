@@ -1,3 +1,5 @@
+import { loginUser } from "../../api.js";
+
 export default {
   name: "LoginModal",
   props: {
@@ -117,50 +119,25 @@ export default {
       this.isLoading = true;
       this.errorMsg = "";
 
-      const isLocal =
-        window.location.hostname === "localhost" ||
-        window.location.hostname === "127.0.0.1";
-      const endpoints = isLocal
-        ? [
-            "/api/login",
-            "https://garment-hub-production-c0a6.up.railway.app/api/login",
-          ]
-        : [
-            "https://garment-hub-production-c0a6.up.railway.app/api/login",
-            "/api/login",
-          ];
+      try {
+        const res = await loginUser({
+          username: this.form.username,
+          password: this.form.password,
+        });
+        const data = await res.json().catch(() => ({}));
 
-      let success = false;
-      let lastErrMsg = "Koneksi ke server gagal.";
-
-      for (const url of endpoints) {
-        try {
-          const res = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(this.form),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok && data.token) {
-            success = true;
-            localStorage.setItem("gcwh_token", data.token);
-            localStorage.setItem("gcwh_user", JSON.stringify(data.user));
-            this.$emit("login-success", data.user);
-            break;
-          } else {
-            lastErrMsg = data.error || "Login gagal!";
-            if (res.status === 400 || res.status === 401 || res.status === 429) {
-              break;
-            }
-          }
-        } catch (err) {
-          console.warn("Gagal mencoba " + url, err);
+        if (res.ok && data.token) {
+          localStorage.setItem("gcwh_token", data.token);
+          localStorage.setItem("gcwh_user", JSON.stringify(data.user));
+          this.$emit("login-success", data.user);
+        } else {
+          this.errorMsg = data.error || "Login gagal!";
         }
+      } catch (err) {
+        console.warn("Gagal login ke server", err);
+        this.errorMsg = "Koneksi ke server gagal.";
       }
 
-      if (!success) {
-        this.errorMsg = lastErrMsg;
-      }
       this.isLoading = false;
     },
   },

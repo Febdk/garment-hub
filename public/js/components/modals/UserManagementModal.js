@@ -1,3 +1,5 @@
+import { getUsers, createUser, removeUser } from "../../api.js";
+
 export default {
   name: "UserManagementModal",
   props: {
@@ -79,58 +81,48 @@ export default {
   methods: {
     async fetchUsers() {
       try {
-        const token = localStorage.getItem("gcwh_token");
-        const res = await fetch(
-          "https://garment-hub-production-c0a6.up.railway.app/api/users",
-          {
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        );
+        const res = await getUsers();
         if (res.ok) this.users = await res.json();
-      } catch (err) {}
+      } catch (err) {
+        this.errorMsg = "Gagal mengambil data user.";
+      }
     },
     async saveUser() {
       try {
-        const token = localStorage.getItem("gcwh_token");
-        const res = await fetch(
-          "https://garment-hub-production-c0a6.up.railway.app/api/users",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify(this.form),
-          },
-        );
-        const data = await res.json();
+        const res = await createUser({ ...this.form });
+        const data = await res.json().catch(() => ({}));
         if (res.ok) {
           this.message = data.message;
+          this.errorMsg = "";
           this.form = {
             username: "",
             password: "",
             role: "helper",
             full_name: "",
           };
-          this.fetchUsers();
+          await this.fetchUsers();
           setTimeout(() => (this.message = ""), 3000);
         } else {
-          this.errorMsg = data.error;
+          this.errorMsg = data.error || "Gagal menyimpan akun.";
           setTimeout(() => (this.errorMsg = ""), 3000);
         }
-      } catch (err) {}
+      } catch (err) {
+        this.errorMsg = "Koneksi ke server gagal.";
+      }
     },
     async deleteUser(id) {
-      if (confirm("Yakin ingin menghapus akun ini?")) {
-        const token = localStorage.getItem("gcwh_token");
-        const res = await fetch(
-          `https://garment-hub-production-c0a6.up.railway.app/api/users/${id}`,
-          {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${token}` },
-          },
-        );
-        if (res.ok) this.fetchUsers();
+      if (!confirm("Yakin ingin menghapus akun ini?")) return;
+      try {
+        const res = await removeUser(id);
+        if (res.ok) {
+          await this.fetchUsers();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          this.errorMsg = data.error || "Gagal menghapus akun.";
+          setTimeout(() => (this.errorMsg = ""), 3000);
+        }
+      } catch (err) {
+        this.errorMsg = "Koneksi ke server gagal.";
       }
     },
   },
