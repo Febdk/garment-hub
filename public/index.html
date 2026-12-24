@@ -133,9 +133,7 @@
               }}
             </h1>
             <p class="dashboard-copy font-bold">
-              {{ isAdmin ? 'Pantau PO, inspeksi, karton, shipment dan aktivitas
-              gudang dari satu workspace.' : 'Cari PO, perbarui lokasi rak dan
-              pantau pergerakan karton dengan cepat.' }}
+              {{ isAdmin ? 'Pantau PO, inspeksi, karton, shipment dan aktivitas gudang dari satu workspace.' : 'Cari PO, perbarui lokasi rak dan pantau pergerakan karton dengan cepat.' }}
             </p>
           </div>
           <div class="dashboard-status">
@@ -399,12 +397,7 @@
                 <div>
                   <h2 class="section-title">Master purchase order</h2>
                   <p class="section-copy">
-                    {{ adminSubTab === 'shipped' ? `${filteredPOs.length} PO
-                    selesai shipment hari ini (otomatis pindah ke Archive
-                    besok).` : adminSubTab === 'archive' ?
-                    `${filteredPOs.length} arsip PO yang selesai shipment
-                    sebelum hari ini.` : `${filteredPOs.length} record pada
-                    kategori ini.` }}
+                    {{ adminSubTab === 'shipped' ? `${filteredPOs.length} PO selesai shipment hari ini (otomatis pindah ke Archive besok).` : adminSubTab === 'archive' ? `${filteredPOs.length} arsip PO yang selesai shipment sebelum hari ini.` : `${filteredPOs.length} record pada kategori ini.` }}
                   </p>
                 </div>
                 <button
